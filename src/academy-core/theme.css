@@ -1,0 +1,22 @@
+/* Academy shared design foundation v1.1 — isolated tokens */
+:root{--unified-academy-accent:#6366f1;--unified-academy-accent-hover:#4f46e5;--unified-academy-radius:12px;--unified-academy-motion-fast:150ms;--unified-academy-motion-normal:240ms;--unified-academy-focus:#818cf8}
+.academy-unified-tools :focus-visible{outline:2px solid var(--unified-academy-focus);outline-offset:3px}
+.academy-unified-tools{position:fixed;inset-inline-end:16px;bottom:calc(82px + env(safe-area-inset-bottom,0px));z-index:90;font:inherit}
+.academy-unified-tools button,.academy-unified-tools a{font:inherit;border:1px solid #818cf866;border-radius:var(--unified-academy-radius);padding:8px 12px;text-decoration:none}
+.academy-unified-tools>button{background:var(--unified-academy-accent-hover);color:white;box-shadow:0 4px 16px #0003;cursor:pointer}
+.academy-unified-tools dialog{color:CanvasText;background:Canvas;border:1px solid #818cf866;border-radius:16px;padding:20px;max-width:min(360px,90vw);width:100%;box-sizing:border-box}
+.academy-unified-tools dialog[open]{animation:academy-enter var(--unified-academy-motion-normal) ease-out}
+.academy-unified-tools dialog::backdrop{background:#0f172a99}
+.academy-unified-tools nav{display:grid;gap:8px;margin:16px 0}
+.academy-unified-tools a{color:CanvasText;transition:background var(--unified-academy-motion-fast)}
+.academy-unified-tools a:hover{background:#818cf826}
+@keyframes academy-enter{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@media(min-width:1100px){.academy-unified-tools{bottom:24px}}
+@media(prefers-reduced-motion:reduce){.academy-unified-tools *{animation:none!important;transition:none!important}}
+
+/* Algorithm Academy reference palette, isolated from the original feature tokens. */
+:root{--unified-light-page:#f5f7fb;--unified-light-surface:#fff;--unified-light-soft:#f8f9fc;--unified-light-ink:#17213a;--unified-light-muted:#5f697c;--unified-light-line:#e8ebf2;--unified-light-accent:#3f56d2;--unified-dark-page:#111522;--unified-dark-surface:#191e2d;--unified-dark-soft:#1d2333;--unified-dark-ink:#edf0fa;--unified-dark-muted:#a6b0c2;--unified-dark-line:#2a3041;--unified-dark-accent:#91a1ff}
+html[data-academy-course="pbo"]{font-family:'Segoe UI',Arial,sans-serif;--page:var(--unified-dark-page);--sidebar:var(--unified-dark-surface);--surface:var(--unified-dark-surface);--surface-raised:var(--unified-dark-soft);--surface-soft:#252d4b;--line:var(--unified-dark-line);--text:var(--unified-dark-ink);--muted:var(--unified-dark-muted);--accent:var(--unified-dark-accent)}
+html[data-academy-course="pbo"][data-theme="light"],html[data-academy-course="pbo"] [data-theme="light"]{--page:var(--unified-light-page);--sidebar:var(--unified-light-surface);--surface:var(--unified-light-surface);--surface-raised:var(--unified-light-soft);--surface-soft:#eef1ff;--line:var(--unified-light-line);--text:var(--unified-light-ink);--muted:var(--unified-light-muted);--accent:var(--unified-light-accent)}
+html[data-academy-course="netpro"] body:not(.light){--bg:var(--unified-dark-page);--panel:var(--unified-dark-surface);--edge:var(--unified-dark-line);--text:var(--unified-dark-ink);--muted:var(--unified-dark-muted);--brand:var(--unified-dark-accent);--soft:#252d4b}
+html[data-academy-course="netpro"] body.light{--bg:var(--unified-light-page);--panel:var(--unified-light-surface);--edge:var(--unified-light-line);--text:var(--unified-light-ink);--muted:var(--unified-light-muted);--brand:var(--unified-light-accent);--soft:#eef1ff}
