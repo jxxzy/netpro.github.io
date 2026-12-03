@@ -1,0 +1,93 @@
+{
+  "title": "Keamanan socket",
+  "tag": "PERTEMUAN 14",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Membedakan hashing, autentikasi dan enkripsi.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "Hash bukan enkripsi reversibel. Password membutuhkan KDF dengan salt seperti scrypt atau Argon2."
+    ],
+    [
+      "Cara kerja",
+      "HMAC menggunakan secret untuk integritas dan autentikasi pesan, bukan kerahasiaan."
+    ],
+    [
+      "Penerapan & batasan",
+      "TLS melindungi komunikasi; jangan menonaktifkan validasi sertifikat."
+    ]
+  ],
+  "code": "import hashlib, hmac, secrets\nkey = secrets.token_bytes(32)\nmsg = b'NetPro'\ntag = hmac.digest(key, msg, 'sha256')\nprint(hashlib.sha256(msg).hexdigest())\nprint(hmac.compare_digest(tag, hmac.digest(key, msg, 'sha256')))\nprint(hmac.compare_digest(tag, hmac.digest(key, b'Changed', 'sha256')))",
+  "lab": [
+    "Bandingkan hash pesan yang berubah.",
+    "Verifikasi HMAC; jelaskan fungsi TLS."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "Hash dapat didekripsi?",
+      [
+        "Ya",
+        "Tidak dirancang demikian",
+        "Dengan port"
+      ],
+      1,
+      "Hash bukan enkripsi."
+    ],
+    [
+      "HMAC memberi?",
+      [
+        "Integritas dan autentikasi pesan",
+        "Kerahasiaan",
+        "IP"
+      ],
+      0,
+      "HMAC bukan enkripsi."
+    ],
+    [
+      "Validasi sertifikat?",
+      [
+        "Matikan",
+        "Pertahankan",
+        "Tidak perlu"
+      ],
+      1,
+      "Identitas server perlu diverifikasi."
+    ]
+  ],
+  "id": 14,
+  "sequence": 14,
+  "review": [
+    [
+      "import hashlib, hmac, secrets",
+      "Memuat modul atau simbol yang dibutuhkan: import hashlib, hmac, secrets."
+    ],
+    [
+      "key = secrets.token_bytes(32)",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "msg = b'NetPro'",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "tag = hmac.digest(key, msg, 'sha256')",
+      "Digest/autentikasi pesan; HMAC tidak menyembunyikan isi pesan."
+    ],
+    [
+      "print(hashlib.sha256(msg).hexdigest())",
+      "Digest/autentikasi pesan; HMAC tidak menyembunyikan isi pesan."
+    ],
+    [
+      "print(hmac.compare_digest(tag, hmac.digest(key, msg, 'sha256')))",
+      "Digest/autentikasi pesan; HMAC tidak menyembunyikan isi pesan."
+    ],
+    [
+      "print(hmac.compare_digest(tag, hmac.digest(key, b'Changed', 'sha256')))",
+      "Digest/autentikasi pesan; HMAC tidak menyembunyikan isi pesan."
+    ]
+  ]
+}

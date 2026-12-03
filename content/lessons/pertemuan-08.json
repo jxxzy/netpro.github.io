@@ -1,0 +1,93 @@
+{
+  "title": "Simulasi UTS Praktik",
+  "tag": "PERTEMUAN 08",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Latihan mandiri, bukan ujian resmi.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "Latihan subnetting /24 menjadi /26: hitung network, mask, broadcast dan host."
+    ],
+    [
+      "Cara kerja",
+      "Bedah kode Python ipaddress, validasi input dan error handling."
+    ],
+    [
+      "Penerapan & batasan",
+      "Demonstrasikan echo TCP di localhost dan jelaskan perbedaan UDP."
+    ]
+  ],
+  "code": "import ipaddress\ntry:\n    n = ipaddress.ip_network(input('IPv4/prefix: '), strict=False)\n    if n.version != 4: raise ValueError('Gunakan IPv4')\n    print(n.network_address, n.netmask, n.broadcast_address)\nexcept ValueError as e:\n    print(e)",
+  "lab": [
+    "Kerjakan dalam 45 menit tanpa melihat contoh.",
+    "Uji input valid dan salah; jelaskan hasil secara lisan."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "Host biasa /27?",
+      [
+        "32",
+        "30",
+        "62"
+      ],
+      1,
+      "32 dikurangi dua."
+    ],
+    [
+      "strict=False?",
+      [
+        "Normalisasi network",
+        "Enkripsi",
+        "DNS"
+      ],
+      0,
+      "Menormalisasi alamat host."
+    ],
+    [
+      "TCP memakai?",
+      [
+        "SOCK_DGRAM",
+        "SOCK_STREAM",
+        "ICMP"
+      ],
+      1,
+      "TCP socket stream."
+    ]
+  ],
+  "id": 8,
+  "sequence": 8,
+  "review": [
+    [
+      "import ipaddress",
+      "Memuat modul atau simbol yang dibutuhkan: import ipaddress."
+    ],
+    [
+      "try:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "    n = ipaddress.ip_network(input('IPv4/prefix: '), strict=False)",
+      "Membentuk objek network; strict=False menormalisasi host ke network."
+    ],
+    [
+      "    if n.version != 4: raise ValueError('Gunakan IPv4')",
+      "Percabangan; kondisi menentukan blok yang dijalankan."
+    ],
+    [
+      "    print(n.network_address, n.netmask, n.broadcast_address)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ],
+    [
+      "except ValueError as e:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "    print(e)",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

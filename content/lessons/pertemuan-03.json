@@ -1,0 +1,129 @@
+{
+  "title": "Python & bedah kode pra-UTS",
+  "tag": "PERTEMUAN 03 · PRA-UTS",
+  "source": "Praktikum_Pra_UTS_1.pdf, slide 2–10; modul 3 lengkap belum diberikan.",
+  "goal": "Membaca kode Python, mengolah informasi host dan membagi jaringan.",
+  "sections": [
+    [
+      "Latihan 1 — socket",
+      "import memuat modul; gethostname() mengambil nama host; gethostbyname() melakukan resolusi IPv4. try/except socket.gaierror menangani kegagalan resolusi. getaddrinfo() menghasilkan hasil resolusi alamat, bukan daftar antarmuka yang pasti lengkap."
+    ],
+    [
+      "Latihan 2 — ipaddress",
+      "ip_network(..., strict=False) menormalisasi alamat host menjadi network. Atribut network_address, netmask, broadcast_address dan num_addresses menyimpan informasi jaringan. hosts() menghasilkan iterator; list(), indeks [0] dan [-1] mengambil host awal dan akhir pada contoh /27."
+    ],
+    [
+      "Tugas pembagian subnet",
+      "Ubah flowchart pembagian 192.168.1.0/24 menjadi empat /26 ke kode Python. Gunakan subnets(new_prefix=26), for, print(), prefixlen, serta operator **. Jalankan dan sertakan penjelasan istilah."
+    ]
+  ],
+  "code": "import socket\nimport ipaddress\n\nhostname = socket.gethostname()\ntry:\n    print(hostname, socket.gethostbyname(hostname))\nexcept socket.gaierror:\n    print('Resolusi gagal')\n\nfor family, kind, proto, name, addr in socket.getaddrinfo(hostname, None):\n    print(addr[0])\n\nnetwork = ipaddress.ip_network('192.168.1.0/24')\nfor subnet in network.subnets(new_prefix=26):\n    print(subnet, subnet.netmask, subnet.broadcast_address, subnet.num_addresses)",
+  "lab": [
+    "Jalankan latihan hostname dan jelaskan try/except.",
+    "Analisis 192.168.1.0/27 dan catat 30 host biasa.",
+    "Buat program pembagian /24 menjadi empat /26.",
+    "Ambil screenshot output nyata dan jelaskan setiap istilah kode.",
+    "Susun jurnal dan kumpulkan ke EDLINK."
+  ],
+  "essay": [
+    "Apa perbedaan atribut dan method Python?",
+    "Mengapa strict=False digunakan?",
+    "Apa perbedaan indeks [0] dan [-1]?"
+  ],
+  "quiz": [
+    [
+      "Fungsi untuk memperoleh nama host?",
+      [
+        "gethostname()",
+        "print()",
+        "subnets()"
+      ],
+      0,
+      "socket.gethostname() mengambil hostname."
+    ],
+    [
+      "Method pembagian jaringan?",
+      [
+        "hosts()",
+        "subnets()",
+        "netmask()"
+      ],
+      1,
+      "subnets(new_prefix=...) memecah jaringan."
+    ],
+    [
+      "Indeks -1 mengambil?",
+      [
+        "Elemen awal",
+        "Elemen terakhir",
+        "Seluruh list"
+      ],
+      1,
+      "Indeks negatif -1 menunjuk elemen terakhir."
+    ]
+  ],
+  "id": 2,
+  "sequence": 3,
+  "review": [
+    [
+      "import socket",
+      "Memuat modul atau simbol yang dibutuhkan: import socket."
+    ],
+    [
+      "import ipaddress",
+      "Memuat modul atau simbol yang dibutuhkan: import ipaddress."
+    ],
+    [
+      "",
+      "Baris kosong memisahkan blok untuk keterbacaan."
+    ],
+    [
+      "hostname = socket.gethostname()",
+      "Mengambil nama host atau hasil resolusi alamat."
+    ],
+    [
+      "try:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "    print(hostname, socket.gethostbyname(hostname))",
+      "Mengambil nama host atau hasil resolusi alamat."
+    ],
+    [
+      "except socket.gaierror:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "    print('Resolusi gagal')",
+      "Menampilkan hasil ekspresi ke terminal."
+    ],
+    [
+      "",
+      "Baris kosong memisahkan blok untuk keterbacaan."
+    ],
+    [
+      "for family, kind, proto, name, addr in socket.getaddrinfo(hostname, None):",
+      "Mengambil nama host atau hasil resolusi alamat."
+    ],
+    [
+      "    print(addr[0])",
+      "Menampilkan hasil ekspresi ke terminal."
+    ],
+    [
+      "",
+      "Baris kosong memisahkan blok untuk keterbacaan."
+    ],
+    [
+      "network = ipaddress.ip_network('192.168.1.0/24')",
+      "Membentuk objek network; strict=False menormalisasi host ke network."
+    ],
+    [
+      "for subnet in network.subnets(new_prefix=26):",
+      "Membagi network berdasarkan prefix yang lebih panjang."
+    ],
+    [
+      "    print(subnet, subnet.netmask, subnet.broadcast_address, subnet.num_addresses)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ]
+  ]
+}

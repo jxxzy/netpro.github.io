@@ -1,0 +1,105 @@
+{
+  "title": "IPv4, subnetting & analisis paket",
+  "tag": "MODUL 02",
+  "source": "modul_02_Netpro.pdf, hlm. PDF 1–10; slide_modul_02_Netpro.pdf",
+  "goal": "Menghitung subnet IPv4 dan membedakan TCP, UDP, ICMP.",
+  "sections": [
+    [
+      "IPv4 dan CIDR",
+      "IPv4 terdiri dari 32 bit atau empat oktet. Prefix CIDR menentukan jumlah bit network. Contoh /24 memiliki 8 bit host. Rentang privat: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16. Loopback: 127.0.0.1."
+    ],
+    [
+      "Subnetting",
+      "/26 memakai mask 255.255.255.192, mempunyai 64 alamat dan 62 host biasa. 192.168.1.0/24 terbagi menjadi empat /26: .0, .64, .128, .192. Rumus host 2^h − 2 berlaku untuk subnet konvensional, bukan /31 dan /32."
+    ],
+    [
+      "TCP, UDP dan ICMP",
+      "TCP menggunakan koneksi dan handshake SYN → SYN-ACK → ACK; UDP memiliki header sederhana tanpa handshake TCP. ICMP membawa pesan kontrol dan diagnosis, bukan port aplikasi. Filter Wireshark: tcp, udp, icmp."
+    ]
+  ],
+  "code": "import ipaddress\n\nnetwork = ipaddress.ip_network('192.168.1.0/26', strict=False)\nprint('Network:', network.network_address)\nprint('Mask:', network.netmask)\nprint('Broadcast:', network.broadcast_address)\nprint('Host:', network.num_addresses - 2)\nprint('First:', network.network_address + 1)\nprint('Last:', network.broadcast_address - 1)",
+  "lab": [
+    "Catat IP, mask dan gateway.",
+    "Hitung pembagian /24 menjadi /26 secara manual lalu cocokkan dengan kalkulator.",
+    "Capture trafik TCP, UDP dan ICMP pada aktivitas yang diizinkan.",
+    "Identifikasi handshake TCP dan bandingkan header.",
+    "Kumpulkan jurnal PDF berisi perhitungan dan bukti capture di EDLINK."
+  ],
+  "essay": [
+    "Bagaimana subnet mask memisahkan network ID dan host ID?",
+    "Bandingkan header TCP dan UDP dalam kontrol koneksi.",
+    "Jelaskan ICMP beserta contoh diagnostik."
+  ],
+  "quiz": [
+    [
+      "Mask /26 adalah?",
+      [
+        "255.255.255.0",
+        "255.255.255.192",
+        "255.255.255.252"
+      ],
+      1,
+      "26 bit network menghasilkan mask 255.255.255.192."
+    ],
+    [
+      "Jumlah host biasa /26?",
+      [
+        "64",
+        "62",
+        "30"
+      ],
+      1,
+      "64 alamat dikurangi network dan broadcast."
+    ],
+    [
+      "Urutan handshake TCP?",
+      [
+        "ACK, SYN, FIN",
+        "SYN, SYN-ACK, ACK",
+        "UDP, ACK, ICMP"
+      ],
+      1,
+      "TCP membentuk koneksi melalui three-way handshake."
+    ]
+  ],
+  "id": 1,
+  "sequence": 2,
+  "review": [
+    [
+      "import ipaddress",
+      "Memuat modul atau simbol yang dibutuhkan: import ipaddress."
+    ],
+    [
+      "",
+      "Baris kosong memisahkan blok untuk keterbacaan."
+    ],
+    [
+      "network = ipaddress.ip_network('192.168.1.0/26', strict=False)",
+      "Membentuk objek network; strict=False menormalisasi host ke network."
+    ],
+    [
+      "print('Network:', network.network_address)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ],
+    [
+      "print('Mask:', network.netmask)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ],
+    [
+      "print('Broadcast:', network.broadcast_address)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ],
+    [
+      "print('Host:', network.num_addresses - 2)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ],
+    [
+      "print('First:', network.network_address + 1)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ],
+    [
+      "print('Last:', network.broadcast_address - 1)",
+      "Mengakses atribut alamat network, broadcast, mask atau total alamat."
+    ]
+  ]
+}

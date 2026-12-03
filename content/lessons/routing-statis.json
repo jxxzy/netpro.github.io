@@ -1,0 +1,169 @@
+{
+  "title": "Static routing Cisco",
+  "tag": "ROUTING",
+  "source": "Routing_Statcic_routing.pdf, halaman PDF 1–11",
+  "goal": "Menghubungkan dua LAN menggunakan rute statis dua arah.",
+  "sections": [
+    [
+      "Topologi",
+      "PC-A 192.168.10.10/24, gateway 192.168.10.1; R1–R2 menggunakan 192.168.12.0/30 dengan R1 .1 dan R2 .2; PC-B 192.168.20.10/24, gateway 192.168.20.1."
+    ],
+    [
+      "Rute dua arah",
+      "R1 membutuhkan rute ke 192.168.20.0/24 melalui 192.168.12.2. R2 membutuhkan rute balik ke 192.168.10.0/24 melalui 192.168.12.1. Interface harus aktif (no shutdown)."
+    ],
+    [
+      "Verifikasi",
+      "show ip interface brief menunjukkan status interface. show ip route menampilkan C (connected), L (local), S (static), serta next-hop dan AD/metric. Uji ping dari host ke gateway, link antarrouter, kemudian host tujuan."
+    ]
+  ],
+  "code": "! R1\nconfigure terminal\ninterface GigabitEthernet0/0\n ip address 192.168.10.1 255.255.255.0\n no shutdown\nexit\ninterface GigabitEthernet0/1\n ip address 192.168.12.1 255.255.255.252\n no shutdown\nexit\nip route 192.168.20.0 255.255.255.0 192.168.12.2\nend\n! R2 (terminal router terpisah)\nconfigure terminal\ninterface GigabitEthernet0/0\n ip address 192.168.20.1 255.255.255.0\n no shutdown\nexit\ninterface GigabitEthernet0/1\n ip address 192.168.12.2 255.255.255.252\n no shutdown\nexit\nip route 192.168.10.0 255.255.255.0 192.168.12.1\nend\nshow ip route",
+  "lab": [
+    "Bangun topologi dua router dan dua LAN di Packet Tracer/lab berizin.",
+    "Konfigurasi interface dan gateway PC.",
+    "Tambahkan static route R1 dan R2.",
+    "Verifikasi show ip route, ping dan tracert.",
+    "Simpan bukti dan jelaskan bagaimana TCP socket berkomunikasi antar-LAN."
+  ],
+  "essay": [
+    "Mengapa dibutuhkan rute balik?",
+    "Apa arti C, L dan S pada routing table?",
+    "Apa langkah diagnosis bila ping gagal?"
+  ],
+  "quiz": [
+    [
+      "Next-hop R1 menuju LAN B?",
+      [
+        "192.168.12.2",
+        "192.168.20.10",
+        "192.168.10.1"
+      ],
+      0,
+      "R1 meneruskan paket ke tetangga R2."
+    ],
+    [
+      "Kode static route?",
+      [
+        "C",
+        "L",
+        "S"
+      ],
+      2,
+      "S menunjukkan static route."
+    ],
+    [
+      "Mask transit /30?",
+      [
+        "255.255.255.252",
+        "255.255.255.0",
+        "255.255.0.0"
+      ],
+      0,
+      "/30 memberi empat alamat, dua host biasa."
+    ]
+  ],
+  "id": 3,
+  "sequence": 17,
+  "review": [
+    [
+      "! R1",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "configure terminal",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "interface GigabitEthernet0/0",
+      "Masuk mode konfigurasi interface."
+    ],
+    [
+      " ip address 192.168.10.1 255.255.255.0",
+      "Cisco IOS: mengatur alamat IP interface."
+    ],
+    [
+      " no shutdown",
+      "Mengaktifkan interface secara administratif."
+    ],
+    [
+      "exit",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "interface GigabitEthernet0/1",
+      "Masuk mode konfigurasi interface."
+    ],
+    [
+      " ip address 192.168.12.1 255.255.255.252",
+      "Cisco IOS: mengatur alamat IP interface."
+    ],
+    [
+      " no shutdown",
+      "Mengaktifkan interface secara administratif."
+    ],
+    [
+      "exit",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "ip route 192.168.20.0 255.255.255.0 192.168.12.2",
+      "Cisco IOS: memasang static route tujuan/mask via next-hop."
+    ],
+    [
+      "end",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "! R2 (terminal router terpisah)",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "configure terminal",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "interface GigabitEthernet0/0",
+      "Masuk mode konfigurasi interface."
+    ],
+    [
+      " ip address 192.168.20.1 255.255.255.0",
+      "Cisco IOS: mengatur alamat IP interface."
+    ],
+    [
+      " no shutdown",
+      "Mengaktifkan interface secara administratif."
+    ],
+    [
+      "exit",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "interface GigabitEthernet0/1",
+      "Masuk mode konfigurasi interface."
+    ],
+    [
+      " ip address 192.168.12.2 255.255.255.252",
+      "Cisco IOS: mengatur alamat IP interface."
+    ],
+    [
+      " no shutdown",
+      "Mengaktifkan interface secara administratif."
+    ],
+    [
+      "exit",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "ip route 192.168.10.0 255.255.255.0 192.168.12.1",
+      "Cisco IOS: memasang static route tujuan/mask via next-hop."
+    ],
+    [
+      "end",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "show ip route",
+      "Menampilkan tabel routing untuk verifikasi."
+    ]
+  ]
+}

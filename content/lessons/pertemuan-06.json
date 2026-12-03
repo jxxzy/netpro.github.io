@@ -1,0 +1,141 @@
+{
+  "title": "Socket UDP, error & timeout",
+  "tag": "PERTEMUAN 06",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Menguji datagram lokal.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "UDP tidak menjamin pengiriman atau urutan dan tidak menggunakan handshake TCP."
+    ],
+    [
+      "Cara kerja",
+      "sendto mengirim ke alamat tujuan, recvfrom mengembalikan data serta alamat sumber."
+    ],
+    [
+      "Penerapan & batasan",
+      "settimeout membatasi blocking. Timeout bukan bukti pasti host mati; retry bisa menyebabkan duplikasi."
+    ]
+  ],
+  "code": "# server_udp.py\nimport socket\nwith socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:\n    s.bind(('127.0.0.1', 5051))\n    s.settimeout(30)\n    try:\n        data, addr = s.recvfrom(4096)\n        s.sendto(data, addr)\n    except TimeoutError:\n        print('Server timeout')\n# client_udp.py (file terpisah)\nimport socket\nwith socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as c:\n    c.settimeout(3)\n    c.sendto(b'Halo', ('127.0.0.1', 5051))\n    try:\n        print(c.recvfrom(4096))\n    except TimeoutError:\n        print('Tidak ada balasan')",
+  "lab": [
+    "Jalankan kedua file di terminal berbeda.",
+    "Bandingkan hasil ketika server tidak berjalan."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "UDP memakai handshake TCP?",
+      [
+        "Ya",
+        "Tidak",
+        "Selalu"
+      ],
+      1,
+      "UDP connectionless."
+    ],
+    [
+      "recvfrom menghasilkan?",
+      [
+        "Data dan alamat",
+        "Mask",
+        "Port saja"
+      ],
+      0,
+      "Data dan alamat pengirim."
+    ],
+    [
+      "Timeout berarti?",
+      [
+        "Host pasti mati",
+        "Operasi melewati batas waktu",
+        "Sukses"
+      ],
+      1,
+      "Penyebab harus dianalisis."
+    ]
+  ],
+  "id": 7,
+  "sequence": 6,
+  "review": [
+    [
+      "# server_udp.py",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "import socket",
+      "Memuat modul atau simbol yang dibutuhkan: import socket."
+    ],
+    [
+      "with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:",
+      "Context manager mengelola resource dan menutupnya saat blok selesai."
+    ],
+    [
+      "    s.bind(('127.0.0.1', 5051))",
+      "Mengikat socket ke alamat dan port lokal; port harus tersedia."
+    ],
+    [
+      "    s.settimeout(30)",
+      "Membatasi waktu tunggu operasi; timeout tidak membuktikan host mati."
+    ],
+    [
+      "    try:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "        data, addr = s.recvfrom(4096)",
+      "Menerima datagram dan alamat sumber."
+    ],
+    [
+      "        s.sendto(data, addr)",
+      "Mengirim datagram ke alamat tujuan."
+    ],
+    [
+      "    except TimeoutError:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "        print('Server timeout')",
+      "Membatasi waktu tunggu operasi; timeout tidak membuktikan host mati."
+    ],
+    [
+      "# client_udp.py (file terpisah)",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "import socket",
+      "Memuat modul atau simbol yang dibutuhkan: import socket."
+    ],
+    [
+      "with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as c:",
+      "Context manager mengelola resource dan menutupnya saat blok selesai."
+    ],
+    [
+      "    c.settimeout(3)",
+      "Membatasi waktu tunggu operasi; timeout tidak membuktikan host mati."
+    ],
+    [
+      "    c.sendto(b'Halo', ('127.0.0.1', 5051))",
+      "Mengirim datagram ke alamat tujuan."
+    ],
+    [
+      "    try:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "        print(c.recvfrom(4096))",
+      "Menerima datagram dan alamat sumber."
+    ],
+    [
+      "    except TimeoutError:",
+      "Menjalankan operasi berisiko dan menangani exception yang cocok."
+    ],
+    [
+      "        print('Tidak ada balasan')",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

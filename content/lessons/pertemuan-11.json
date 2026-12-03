@@ -1,0 +1,93 @@
+{
+  "title": "SMTP & FTP",
+  "tag": "PERTEMUAN 11",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Memahami email dan transfer file.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "SMTP mengirim email, bukan protokol utama membaca inbox. Submission biasanya port 587 dengan STARTTLS."
+    ],
+    [
+      "Cara kerja",
+      "FTP biasa tidak terenkripsi; FTPS menggunakan TLS; SFTP berbasis SSH."
+    ],
+    [
+      "Penerapan & batasan",
+      "Gunakan akun uji dan server yang diizinkan; jangan menyimpan rahasia di source."
+    ]
+  ],
+  "code": "from email.message import EmailMessage\nm = EmailMessage()\nm['From'] = 'student@example.test'\nm['To'] = 'lab@example.test'\nm['Subject'] = 'NetPro'\nm.set_content('Contoh pesan lokal, tidak dikirim.')\nprint(m.as_string())",
+  "lab": [
+    "Buat pesan MIME tanpa mengirim.",
+    "Gambar kanal kontrol dan data FTP."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "SMTP digunakan untuk?",
+      [
+        "Mengirim email",
+        "Subnetting",
+        "MAC"
+      ],
+      0,
+      "SMTP untuk pengiriman email."
+    ],
+    [
+      "FTP biasa terenkripsi?",
+      [
+        "Ya",
+        "Tidak",
+        "Selalu"
+      ],
+      1,
+      "Tidak ada enkripsi bawaan."
+    ],
+    [
+      "SFTP berbasis?",
+      [
+        "SSH",
+        "ICMP",
+        "ARP"
+      ],
+      0,
+      "SFTP menggunakan SSH."
+    ]
+  ],
+  "id": 11,
+  "sequence": 11,
+  "review": [
+    [
+      "from email.message import EmailMessage",
+      "Memuat modul atau simbol yang dibutuhkan: from email.message import EmailMessage."
+    ],
+    [
+      "m = EmailMessage()",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "m['From'] = 'student@example.test'",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "m['To'] = 'lab@example.test'",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "m['Subject'] = 'NetPro'",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "m.set_content('Contoh pesan lokal, tidak dikirim.')",
+      "Telusuri instruksi ini bersama baris sebelum dan sesudahnya: m.set_content('Contoh pesan lokal, tidak dikirim.')."
+    ],
+    [
+      "print(m.as_string())",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "title": "JSON, XML & RPC",
+  "tag": "PERTEMUAN 12",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Mengolah representasi data dan simulasi RPC.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "json.dumps melakukan serialisasi; json.loads membaca JSON menjadi objek Python."
+    ],
+    [
+      "Cara kerja",
+      "XML memakai elemen bertag dan atribut. Tangani parse error; jangan parsing XML tak tepercaya tanpa proteksi."
+    ],
+    [
+      "Penerapan & batasan",
+      "RPC memanggil prosedur remote. Retry operasi non-idempoten dapat menggandakan efek."
+    ]
+  ],
+  "code": "import json\nimport xml.etree.ElementTree as ET\ns = json.dumps({'host':'lab','rtt':24})\nprint(json.loads(s))\nprint(ET.fromstring('<host>lab</host>').text)\ndef dispatch(req):\n    if req['method'] == 'add': return sum(req['params'])\n    raise ValueError('Unknown method')\nprint(dispatch({'method':'add','params':[2,3]}))",
+  "lab": [
+    "Serialisasi dict dan baca kembali.",
+    "Buat simulasi RPC dengan method diizinkan."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "json.loads?",
+      [
+        "Objek Python",
+        "Socket",
+        "ZIP"
+      ],
+      0,
+      "Membaca JSON."
+    ],
+    [
+      "RPC?",
+      [
+        "Remote Procedure Call",
+        "Router Packet Code",
+        "Random Port"
+      ],
+      0,
+      "Pemanggilan prosedur remote."
+    ],
+    [
+      "Retry non-idempoten?",
+      [
+        "Bisa menggandakan efek",
+        "Selalu aman",
+        "Menghapus IP"
+      ],
+      0,
+      "Operasi bisa terulang."
+    ]
+  ],
+  "id": 12,
+  "sequence": 12,
+  "review": [
+    [
+      "import json",
+      "Memuat modul atau simbol yang dibutuhkan: import json."
+    ],
+    [
+      "import xml.etree.ElementTree as ET",
+      "Memuat modul atau simbol yang dibutuhkan: import xml.etree.ElementTree as ET."
+    ],
+    [
+      "s = json.dumps({'host':'lab','rtt':24})",
+      "Serialisasi ke JSON atau parsing JSON menjadi objek Python."
+    ],
+    [
+      "print(json.loads(s))",
+      "Serialisasi ke JSON atau parsing JSON menjadi objek Python."
+    ],
+    [
+      "print(ET.fromstring('<host>lab</host>').text)",
+      "Menampilkan hasil ekspresi ke terminal."
+    ],
+    [
+      "def dispatch(req):",
+      "Mendefinisikan fungsi; parameter menerima input pemanggil."
+    ],
+    [
+      "    if req['method'] == 'add': return sum(req['params'])",
+      "Percabangan; kondisi menentukan blok yang dijalankan."
+    ],
+    [
+      "    raise ValueError('Unknown method')",
+      "Telusuri instruksi ini bersama baris sebelum dan sesudahnya: raise ValueError('Unknown method')."
+    ],
+    [
+      "print(dispatch({'method':'add','params':[2,3]}))",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

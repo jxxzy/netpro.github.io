@@ -1,0 +1,153 @@
+{
+  "title": "Socket TCP",
+  "tag": "PERTEMUAN 05",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Membuat echo server dan client loopback.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "AF_INET berarti IPv4, SOCK_STREAM berarti TCP. Endpoint terdiri dari IP dan port."
+    ],
+    [
+      "Cara kerja",
+      "Server melakukan bind, listen, accept, recv/sendall dan close. accept menghasilkan socket koneksi baru."
+    ],
+    [
+      "Penerapan & batasan",
+      "TCP adalah aliran byte; recv dapat menerima sebagian data. Gunakan framing untuk pesan."
+    ]
+  ],
+  "code": "# server.py (terminal 1)\nimport socket\nwith socket.socket() as s:\n    s.bind(('127.0.0.1', 5050))\n    s.listen(1)\n    c, addr = s.accept()\n    with c:\n        while True:\n            data = c.recv(4096)\n            if not data: break\n            c.sendall(data)\n# client.py (pisahkan ke file sendiri)\nimport socket\nwith socket.create_connection(('127.0.0.1', 5050), timeout=5) as c:\n    c.sendall(b'Halo')\n    c.shutdown(socket.SHUT_WR)\n    chunks = []\n    while True:\n        b = c.recv(4096)\n        if not b: break\n        chunks.append(b)\n    print(b''.join(chunks).decode())",
+  "lab": [
+    "Pisahkan server.py dan client.py; jalankan di dua terminal.",
+    "Uji saat server hidup dan mati; jelaskan EOF."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "SOCK_STREAM memakai?",
+      [
+        "TCP",
+        "UDP",
+        "ICMP"
+      ],
+      0,
+      "TCP menggunakan aliran byte."
+    ],
+    [
+      "accept mengembalikan?",
+      [
+        "Socket koneksi dan alamat",
+        "Port saja",
+        "Pesan"
+      ],
+      0,
+      "Listener tetap ada."
+    ],
+    [
+      "recv kosong berarti?",
+      [
+        "EOF",
+        "Handshake",
+        "Alamat salah"
+      ],
+      0,
+      "Peer menutup aliran."
+    ]
+  ],
+  "id": 6,
+  "sequence": 5,
+  "review": [
+    [
+      "# server.py (terminal 1)",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "import socket",
+      "Memuat modul atau simbol yang dibutuhkan: import socket."
+    ],
+    [
+      "with socket.socket() as s:",
+      "Context manager mengelola resource dan menutupnya saat blok selesai."
+    ],
+    [
+      "    s.bind(('127.0.0.1', 5050))",
+      "Mengikat socket ke alamat dan port lokal; port harus tersedia."
+    ],
+    [
+      "    s.listen(1)",
+      "Menjadikan socket TCP listener; argumen adalah backlog."
+    ],
+    [
+      "    c, addr = s.accept()",
+      "Menerima koneksi; menghasilkan socket komunikasi baru serta alamat peer."
+    ],
+    [
+      "    with c:",
+      "Context manager mengelola resource dan menutupnya saat blok selesai."
+    ],
+    [
+      "        while True:",
+      "Perulangan memproses item atau berjalan sampai kondisi berhenti."
+    ],
+    [
+      "            data = c.recv(4096)",
+      "Membaca byte TCP hingga batas buffer; byte kosong berarti EOF."
+    ],
+    [
+      "            if not data: break",
+      "Percabangan; kondisi menentukan blok yang dijalankan."
+    ],
+    [
+      "            c.sendall(data)",
+      "Mengirim seluruh buffer TCP atau memunculkan error."
+    ],
+    [
+      "# client.py (pisahkan ke file sendiri)",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "import socket",
+      "Memuat modul atau simbol yang dibutuhkan: import socket."
+    ],
+    [
+      "with socket.create_connection(('127.0.0.1', 5050), timeout=5) as c:",
+      "Membatasi waktu tunggu operasi; timeout tidak membuktikan host mati."
+    ],
+    [
+      "    c.sendall(b'Halo')",
+      "Mengirim seluruh buffer TCP atau memunculkan error."
+    ],
+    [
+      "    c.shutdown(socket.SHUT_WR)",
+      "Telusuri instruksi ini bersama baris sebelum dan sesudahnya: c.shutdown(socket.SHUT_WR)."
+    ],
+    [
+      "    chunks = []",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "    while True:",
+      "Perulangan memproses item atau berjalan sampai kondisi berhenti."
+    ],
+    [
+      "        b = c.recv(4096)",
+      "Membaca byte TCP hingga batas buffer; byte kosong berarti EOF."
+    ],
+    [
+      "        if not b: break",
+      "Percabangan; kondisi menentukan blok yang dijalankan."
+    ],
+    [
+      "        chunks.append(b)",
+      "Telusuri instruksi ini bersama baris sebelum dan sesudahnya: chunks.append(b)."
+    ],
+    [
+      "    print(b''.join(chunks).decode())",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

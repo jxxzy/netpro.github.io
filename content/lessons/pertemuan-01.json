@@ -1,0 +1,105 @@
+{
+  "title": "Dasar jaringan & tools",
+  "tag": "MODUL 01",
+  "source": "Modul_01_NetPro.pdf, hlm. PDF 1–10; Modul_01_NetPro_Slides.pdf",
+  "goal": "Memahami lapisan komunikasi dan mendiagnosis koneksi.",
+  "sections": [
+    [
+      "OSI dan TCP/IP",
+      "OSI memiliki tujuh lapisan: Physical, Data Link, Network, Transport, Session, Presentation, Application. TCP/IP mengelompokkan fungsi menjadi Network Access, Internet, Transport dan Application. Socket berkaitan erat dengan Transport dan aplikasi."
+    ],
+    [
+      "Tools diagnostik",
+      "ping menguji keterjangkauan menggunakan ICMP dan mengamati RTT serta packet loss. tracert/traceroute menunjukkan hop. ipconfig pada Windows dan ip addr pada Linux menunjukkan konfigurasi antarmuka."
+    ],
+    [
+      "Wireshark & enkapsulasi",
+      "Pilih interface aktif, mulai capture, buat trafik ping, hentikan capture, lalu gunakan display filter icmp, tcp atau http. Amati frame Ethernet, header IP dan protokol di dalamnya."
+    ]
+  ],
+  "code": "import platform\nimport subprocess\n\ntargets = ['192.168.1.1', '8.8.8.8'] # sesuaikan gateway\nflag = '-n' if platform.system() == 'Windows' else '-c'\nfor target in targets:\n    result = subprocess.run(['ping', flag, '4', target], capture_output=True, text=True)\n    print(result.stdout)\n    print('Reachable' if result.returncode == 0 else 'Periksa koneksi')",
+  "lab": [
+    "Periksa IP, subnet mask dan gateway di terminal.",
+    "Ping gateway dan 8.8.8.8 jika jaringan mengizinkan; catat RTT dan packet loss.",
+    "Jalankan tracert (Windows) atau traceroute (Linux).",
+    "Capture Wireshark pada jaringan yang diizinkan dan identifikasi header.",
+    "Susun jurnal dengan tangkapan layar dan analisis OSI/TCP/IP."
+  ],
+  "essay": [
+    "Bandingkan OSI dan TCP/IP. Lapisan mana berkaitan dengan socket?",
+    "Bedakan ping dan traceroute.",
+    "Apa peran Wireshark dalam analisis paket?"
+  ],
+  "quiz": [
+    [
+      "Berapa lapisan model OSI?",
+      [
+        "4",
+        "7",
+        "5"
+      ],
+      1,
+      "OSI terdiri atas tujuh lapisan."
+    ],
+    [
+      "Protokol yang digunakan ping?",
+      [
+        "ICMP",
+        "HTTP",
+        "FTP"
+      ],
+      0,
+      "Ping umumnya memakai ICMP Echo Request dan Reply."
+    ],
+    [
+      "Perintah Windows untuk menampilkan konfigurasi IP?",
+      [
+        "ls",
+        "ipconfig",
+        "pwd"
+      ],
+      1,
+      "ipconfig menampilkan konfigurasi jaringan Windows."
+    ]
+  ],
+  "id": 0,
+  "sequence": 1,
+  "review": [
+    [
+      "import platform",
+      "Memuat modul atau simbol yang dibutuhkan: import platform."
+    ],
+    [
+      "import subprocess",
+      "Memuat modul atau simbol yang dibutuhkan: import subprocess."
+    ],
+    [
+      "",
+      "Baris kosong memisahkan blok untuk keterbacaan."
+    ],
+    [
+      "targets = ['192.168.1.1', '8.8.8.8'] # sesuaikan gateway",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "flag = '-n' if platform.system() == 'Windows' else '-c'",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "for target in targets:",
+      "Perulangan memproses item atau berjalan sampai kondisi berhenti."
+    ],
+    [
+      "    result = subprocess.run(['ping', flag, '4', target], capture_output=True, text=True)",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "    print(result.stdout)",
+      "Menampilkan hasil ekspresi ke terminal."
+    ],
+    [
+      "    print('Reachable' if result.returncode == 0 else 'Periksa koneksi')",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

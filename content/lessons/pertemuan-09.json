@@ -1,0 +1,89 @@
+{
+  "title": "Pemrograman HTTP",
+  "tag": "PERTEMUAN 09",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Mengenal request, response, status dan header.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "GET membaca representasi; POST mengirim data untuk diproses. Request mempunyai method, path, header, body opsional."
+    ],
+    [
+      "Cara kerja",
+      "200 berarti sukses, 404 tidak ditemukan, 500 kegagalan server. Content-Type menunjukkan tipe body."
+    ],
+    [
+      "Penerapan & batasan",
+      "HTTPS memakai TLS untuk melindungi komunikasi. HTTP lokal digunakan hanya untuk latihan."
+    ]
+  ],
+  "code": "# Jalankan di folder latihan kosong:\n# python -m http.server 8000 --bind 127.0.0.1\nimport urllib.request\nwith urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3) as r:\n    print(r.status, r.headers.get('Content-Type'))\n    print(r.read(100).decode(errors='replace'))",
+  "lab": [
+    "Jalankan HTTP server lokal.",
+    "Uji curl -i http://127.0.0.1:8000/ dan path yang tidak ada."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "404 berarti?",
+      [
+        "OK",
+        "Not Found",
+        "TLS"
+      ],
+      1,
+      "Resource tidak ditemukan."
+    ],
+    [
+      "Content-Type?",
+      [
+        "Format body",
+        "MAC",
+        "Router"
+      ],
+      0,
+      "Media type."
+    ],
+    [
+      "HTTPS menggunakan?",
+      [
+        "TLS",
+        "ARP",
+        "ICMP"
+      ],
+      0,
+      "TLS melindungi komunikasi."
+    ]
+  ],
+  "id": 9,
+  "sequence": 9,
+  "review": [
+    [
+      "# Jalankan di folder latihan kosong:",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "# python -m http.server 8000 --bind 127.0.0.1",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "import urllib.request",
+      "Memuat modul atau simbol yang dibutuhkan: import urllib.request."
+    ],
+    [
+      "with urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3) as r:",
+      "Membatasi waktu tunggu operasi; timeout tidak membuktikan host mati."
+    ],
+    [
+      "    print(r.status, r.headers.get('Content-Type'))",
+      "Menampilkan hasil ekspresi ke terminal."
+    ],
+    [
+      "    print(r.read(100).decode(errors='replace'))",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

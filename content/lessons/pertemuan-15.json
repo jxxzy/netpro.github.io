@@ -1,0 +1,89 @@
+{
+  "title": "Proyek mini client-server",
+  "tag": "PERTEMUAN 15",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Merancang aplikasi jaringan terpadu.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "Tentukan protokol, format pesan, batas panjang dan timeout."
+    ],
+    [
+      "Cara kerja",
+      "Pisahkan transport, parser dan logika aplikasi. TCP membutuhkan framing; gunakan newline atau panjang."
+    ],
+    [
+      "Penerapan & batasan",
+      "Uji multi-client, input rusak, disconnect, reconnect dan shutdown. Dokumentasikan bukti aktual."
+    ]
+  ],
+  "code": "import json\ndef encode_message(user, text):\n    if not user.strip() or not text.strip() or len(text)>180:\n        raise ValueError('Pesan tidak valid')\n    return (json.dumps({'user':user,'text':text})+'\\n').encode()\nprint(encode_message('A','Halo').decode(), end='')",
+  "lab": [
+    "Buat diagram arsitektur dan kontrak pesan.",
+    "Kembangkan source Modul 7 dan uji tiga client."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "JSON line memakai?",
+      [
+        "Newline",
+        "MAC",
+        "Port"
+      ],
+      0,
+      "Delimiter memisahkan frame."
+    ],
+    [
+      "Uji disconnect?",
+      [
+        "Perlu",
+        "Tidak",
+        "Desain saja"
+      ],
+      0,
+      "Menguji pemulihan resource."
+    ],
+    [
+      "Bukti harus?",
+      [
+        "Aktual",
+        "Rekayasa",
+        "Tidak perlu"
+      ],
+      0,
+      "Gunakan hasil nyata."
+    ]
+  ],
+  "id": 15,
+  "sequence": 15,
+  "review": [
+    [
+      "import json",
+      "Memuat modul atau simbol yang dibutuhkan: import json."
+    ],
+    [
+      "def encode_message(user, text):",
+      "Mendefinisikan fungsi; parameter menerima input pemanggil."
+    ],
+    [
+      "    if not user.strip() or not text.strip() or len(text)>180:",
+      "Percabangan; kondisi menentukan blok yang dijalankan."
+    ],
+    [
+      "        raise ValueError('Pesan tidak valid')",
+      "Telusuri instruksi ini bersama baris sebelum dan sesudahnya: raise ValueError('Pesan tidak valid')."
+    ],
+    [
+      "    return (json.dumps({'user':user,'text':text})+'\\n').encode()",
+      "Mengembalikan nilai dari fungsi."
+    ],
+    [
+      "print(encode_message('A','Halo').decode(), end='')",
+      "Menampilkan hasil ekspresi ke terminal."
+    ]
+  ]
+}

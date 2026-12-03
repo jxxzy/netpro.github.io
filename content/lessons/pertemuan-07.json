@@ -1,0 +1,141 @@
+{
+  "title": "Server multi-client & chat",
+  "tag": "MODUL 07",
+  "source": "modul_07_Netpro_revisi_2(1).pdf, hlm. PDF 1–17; slide_modul_07_Netpro_revisi2(1).pdf; modul-07/README.md",
+  "goal": "Membandingkan threading dan select serta menguji chat multi-client.",
+  "sections": [
+    [
+      "Socket dan concurrency",
+      "Server menunggu koneksi di IP dan port. Client membuka koneksi. Blocking recv() pada server naif dapat menunda pelayanan client lain. Concurrency memberi kemajuan beberapa tugas dalam rentang waktu sama, tidak harus paralel."
+    ],
+    [
+      "Threading dan lock",
+      "accept() menerima koneksi; setiap client ditangani thread terpisah. Lock melindungi daftar clients dari race condition. Salin daftar di dalam lock, lalu kirim di luar lock agar operasi I/O yang lambat tidak menahan akses bersama."
+    ],
+    [
+      "Select dan shutdown",
+      "select.select() memantau socket yang siap untuk I/O dalam satu event loop. Data kosong dari recv() menandai EOF. Graceful shutdown memberi pemberitahuan, menutup koneksi dan membersihkan resource. Repo juga memiliki framing newline dan heartbeat."
+    ],
+    [
+      "Praktikum nyata",
+      "Buka empat terminal: satu server dan tiga client. Gunakan nickname berbeda, kirim pesan, diamkan salah satu client, keluar dengan /keluar, lalu uji Ctrl+C. Hentikan server sebelum berganti ke select agar port 5050 tidak bentrok. Gunakan hanya jaringan tepercaya dan berizin."
+    ]
+  ],
+  "code": "git clone https://github.com/jxxzy/netpro-2026.git\ncd netpro-2026/modul-07\n# Terminal 1\npython chat_server_multiclient.py\n# Terminal 2, 3, 4 (masing-masing terpisah)\npython chat_client.py\n# Dari perangkat LAN yang diizinkan: ganti IP_SERVER\npython chat_client.py IP_SERVER 5050\n# Setelah menghentikan server threading, uji select:\npython chat_server_select.py",
+  "lab": [
+    "Gambar arsitektur accept loop, handler, lock dan broadcast.",
+    "Jalankan server dan tiga client; buktikan broadcast.",
+    "Diamkan client pertama dan kirim dari client lain.",
+    "Uji disconnect, reconnect dan Ctrl+C.",
+    "Bandingkan threading dengan select dan jelaskan graceful shutdown.",
+    "Kumpulkan tiga source code, video demonstrasi dan jurnal PDF ke EDLINK."
+  ],
+  "essay": [
+    "Apa itu race condition dan mengapa Lock diperlukan?",
+    "Bandingkan threading dengan multiplexing I/O.",
+    "Mengapa pengiriman dilakukan di luar lock?",
+    "Apa arti recv() kosong ketika server ditutup?"
+  ],
+  "quiz": [
+    [
+      "Apa fungsi Lock?",
+      [
+        "Melindungi data bersama",
+        "Mengganti alamat IP",
+        "Mempercepat DNS"
+      ],
+      0,
+      "Lock menyelaraskan akses pada daftar client bersama."
+    ],
+    [
+      "select() memantau apa?",
+      [
+        "Kesiapan I/O socket",
+        "Nama file",
+        "Kecepatan CPU"
+      ],
+      0,
+      "select memantau socket siap dibaca/ditulis."
+    ],
+    [
+      "Apa arti recv() mengembalikan b''?",
+      [
+        "Pesan kosong biasa",
+        "EOF / koneksi ditutup peer",
+        "Server selalu sehat"
+      ],
+      1,
+      "Pada TCP, recv() kosong menandai peer menutup aliran."
+    ]
+  ],
+  "links": [
+    [
+      "Panduan lengkap repo",
+      "modul-07/README.md"
+    ],
+    [
+      "Server threading",
+      "modul-07/chat_server_multiclient.py"
+    ],
+    [
+      "Server select",
+      "modul-07/chat_server_select.py"
+    ],
+    [
+      "Client terminal",
+      "modul-07/chat_client.py"
+    ],
+    [
+      "Uji integrasi",
+      "modul-07/test_chat.py"
+    ],
+    [
+      "Mode browser LAN",
+      "modul-07/lan_chat.py"
+    ]
+  ],
+  "id": 4,
+  "sequence": 7,
+  "review": [
+    [
+      "git clone https://github.com/jxxzy/netpro-2026.git",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "cd netpro-2026/modul-07",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "# Terminal 1",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "python chat_server_multiclient.py",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "# Terminal 2, 3, 4 (masing-masing terpisah)",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "python chat_client.py",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "# Dari perangkat LAN yang diizinkan: ganti IP_SERVER",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "python chat_client.py IP_SERVER 5050",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ],
+    [
+      "# Setelah menghentikan server threading, uji select:",
+      "Komentar/petunjuk; bukan instruksi program Python."
+    ],
+    [
+      "python chat_server_select.py",
+      "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
+    ]
+  ]
+}

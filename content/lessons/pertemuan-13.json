@@ -1,0 +1,89 @@
+{
+  "title": "Monitoring & statistik jaringan",
+  "tag": "PERTEMUAN 13",
+  "source": "Materi pengayaan berdasarkan topik roadmap Pertemuan_Pendahuluan.pdf hlm. 6–7; bukan modul atau soal resmi dosen.",
+  "goal": "Mengukur latensi dan loss.",
+  "sections": [
+    [
+      "Konsep dasar",
+      "RTT adalah waktu bolak-balik. Throughput adalah data per waktu; jitter menggambarkan variasi delay."
+    ],
+    [
+      "Cara kerja",
+      "Loss=(sent-received)/sent×100%. Sampel hilang tidak boleh dicatat sebagai 0 ms."
+    ],
+    [
+      "Penerapan & batasan",
+      "Catat timestamp dan hasil; uji hanya jaringan yang diizinkan."
+    ]
+  ],
+  "code": "import statistics\nsamples = [24, None, 28, 30, 22]\nr = [x for x in samples if x is not None]\nprint('Loss:', (len(samples)-len(r))/len(samples)*100)\nprint('Mean:', statistics.mean(r))\nprint('Median:', statistics.median(r))",
+  "lab": [
+    "Hitung loss, mean, median.",
+    "Bandingkan dua kumpulan data."
+  ],
+  "essay": [
+    "Jelaskan konsep dan alur kode dengan bahasamu sendiri.",
+    "Tuliskan hasil pengujian serta kemungkinan error dan solusinya."
+  ],
+  "quiz": [
+    [
+      "5 dikirim, 4 diterima: loss?",
+      [
+        "0%",
+        "20%",
+        "80%"
+      ],
+      1,
+      "1/5 = 20%."
+    ],
+    [
+      "RTT?",
+      [
+        "Round-trip time",
+        "Router table type",
+        "Rate"
+      ],
+      0,
+      "Waktu perjalanan bolak-balik."
+    ],
+    [
+      "Paket hilang?",
+      [
+        "0 ms",
+        "Tidak ada sampel RTT",
+        "999 selalu"
+      ],
+      1,
+      "Tidak ada balasan."
+    ]
+  ],
+  "id": 13,
+  "sequence": 13,
+  "review": [
+    [
+      "import statistics",
+      "Memuat modul atau simbol yang dibutuhkan: import statistics."
+    ],
+    [
+      "samples = [24, None, 28, 30, 22]",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "r = [x for x in samples if x is not None]",
+      "Assignment menyimpan nilai ekspresi di kanan ke nama di kiri."
+    ],
+    [
+      "print('Loss:', (len(samples)-len(r))/len(samples)*100)",
+      "Menampilkan hasil ekspresi ke terminal."
+    ],
+    [
+      "print('Mean:', statistics.mean(r))",
+      "Menghitung statistik sampel yang tersedia."
+    ],
+    [
+      "print('Median:', statistics.median(r))",
+      "Menghitung statistik sampel yang tersedia."
+    ]
+  ]
+}
