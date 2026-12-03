@@ -1,27 +1,29 @@
 # Network Academy 2026
 
-Pendamping belajar independen Network Programming (MTI74112), D4 Teknik Informatika ULBI. Terinspirasi [Algoritima1](https://github.com/jxxzy/algoritima1).
+Independent Network Programming learning companion (MTI74112), D4 Teknik Informatika ULBI. Inspired by [Algoritima1](https://github.com/jxxzy/algoritima1).
 
-- 16 pertemuan + routing statis, 51 soal pilihan ganda, esai, checklist.
-- Modul 1, 2, 7, pra-UTS dan routing mengacu pada materi dosen; materi lain adalah pengayaan. Simulasi UTS/UAS bukan soal resmi.
-- Python Studio menggunakan Pyodide melalui CDN; runtime butuh internet. Worker disposable dengan timeout, bukan sandbox keamanan. Socket asli, Flask dan perintah OS dijalankan di terminal lokal.
-- Lima simulator/visualizer: IPv4/CIDR, routing, chat, OSI dan TCP handshake; simulasi konsep saja.
-- Assessment Center, bookmark, catatan, flashcard, timer fokus dan progres lokal. PWA menyimpan shell dan materi setelah instalasi cache; runtime CDN tidak dicache.
+**17 topics, 25 pages, 149 questions** (51 concept questions and 98 numerical variants). Per-line review, native practicals, Python Studio, multi-file manager, flowchart builder, achievements, journal generator, assessment history and offline PWA.
 
-## Menjalankan
+## Structure
 
-`python -m http.server 8000`, buka http://localhost:8000. GitHub Pages: Settings → Pages → Deploy from a branch → main / (root). Publikasi bergantung pengaturan repo.
+```
+content/lessons/        17 lesson JSON snapshots
+content/assessment/     question bank
+content/learning-data.js browser datasets
+pertemuan-01/ ... pertemuan-16/
+pendahuluan/ routing-statis/ lab/ studio/
+assessment/ study/ achievement/ jurnal/
+practicals/             per-topic Python or command examples
+modul-07/               original working multi-client programs
+scripts/                build and Chromium UAT
+tests/                  data and logic tests
+.github/workflows/      quality and Pages deployment
+docs/                   development and release gates
+dist/                   generated deployment artifact
+```
 
-## Struktur
+## Build/test/deploy
 
-- index.html: shell website.
-- curriculum.js: materi dan kuis.
-- app.js: interaksi.
-- styles.css: tampilan responsif.
-- python-worker.js: Python Studio, diadaptasi dari Algoritima1.
-- manifest.webmanifest, sw.js, icon.svg: PWA.
-- modul-07/: source praktikum asli, dipertahankan.
+`npm install` → `npm test` → `npm run build` → `npx playwright install chromium` → `npm run test:browser`. Serve dist with `python -m http.server 8000 --directory dist`. For GitHub Pages use Settings → Source: GitHub Actions. Deployment gated on UAT. See [release checklist](docs/RELEASE-CHECKLIST.md).
 
-## Status verifikasi
-
-Uji browser/runtime aktual masih diperlukan sebelum klaim stable. PDF dosen tidak dipublikasikan. Tidak ada pengiriman nilai ke EDLINK.
+Module 1, 2, 7, routing and pra-UTS use provided lecturer materials; other topics and simulated exams are enrichment. Python Studio requires CDN access and cannot run real TCP/UDP sockets. Original PDFs not published. [Privacy](PRIVACY.md) · [Security](SECURITY.md).

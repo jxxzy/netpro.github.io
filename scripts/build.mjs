@@ -1,0 +1,13 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import vm from 'node:vm';
+const ctx=vm.createContext({});
+vm.runInContext(await fs.readFile('curriculum.js','utf8')+'\n'+await fs.readFile('content/learning-data.js','utf8')+'\nthis.data={modules,order,ROUTES,BANK,REVIEWS}',ctx);
+const {modules,order,ROUTES,BANK,REVIEWS}=ctx.data;
+for(const [i,route] of Object.entries(ROUTES)){if(!/^\d+$/.test(i))continue;const m=JSON.parse(await fs.readFile('content/lessons/'+route.replace(/\/$/,'')+'.json','utf8'));if(JSON.stringify(modules[Number(i)])!==JSON.stringify(Object.fromEntries(Object.keys(modules[Number(i)]).map(k=>[k,m[k]]))))throw Error('Lesson drift: '+i);if(JSON.stringify(m.review)!==JSON.stringify(REVIEWS[Number(i)]))throw Error('Review drift '+i)}
+if(JSON.stringify(JSON.parse(await fs.readFile('content/assessment/bank.json','utf8')))!==JSON.stringify(BANK))throw Error('Bank drift');
+await fs.rm('dist',{recursive:true,force:true});await fs.mkdir('dist/content',{recursive:true});
+for(const file of ['index.html','app.js','curriculum.js','styles.css','python-worker.js','sw.js','manifest.webmanifest','icon.svg','.nojekyll','content/learning-data.js'])await fs.copyFile(file,path.join('dist',file));
+for(const route of Object.values(ROUTES).filter(Boolean)){await fs.mkdir(path.join('dist',route),{recursive:true});await fs.copyFile(route+'index.html',path.join('dist',route,'index.html'))}
+await fs.cp('practicals','dist/practicals',{recursive:true});await fs.cp('modul-07','dist/modul-07',{recursive:true,filter:src=>!/(?:__pycache__|bukti|log_chat\.txt|\.pyc$)/.test(src)});
+console.log('Built '+Object.keys(ROUTES).length+' routes, '+modules.length+' lessons, '+BANK.length+' questions.');
