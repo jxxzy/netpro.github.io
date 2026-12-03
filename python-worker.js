@@ -7,6 +7,7 @@ self.onmessage = async ({data}) => {
     const base='https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
     importScripts(base+'pyodide.js');
     const py=await loadPyodide({indexURL:base});
+    py.runPython("import sys; sys.path.insert(0, '/home/pyodide')");
     for(const file of data.files || []) { if(!/^[a-zA-Z0-9_]+\.py$/.test(file.name))throw Error('Invalid module name');py.FS.writeFile('/home/pyodide/'+file.name,file.code); }
     const execute=async(stdin, capture=false)=>{
       const lines=stdin.split(/\r?\n/);let i=0;let captured='',stderr='';
