@@ -12,5 +12,40 @@ await page.goto(new URL('jurnal/',base).href);await page.fill('#j-name','Mahasis
 await page.goto(new URL('achievement/',base).href);assert.match(await page.locator('main').textContent(),/Python coder/);
 await page.goto(base);await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await page.waitForFunction(()=>!!navigator.serviceWorker.controller);await ctx.setOffline(true);await page.goto(new URL('pertemuan-02/',base).href);await page.locator('main h1').first().waitFor();await ctx.setOffline(false);
 for(const width of [320,375,768,1024,1440]){await page.setViewportSize({width,height:850});for(const route of ['','pertemuan-02/','studio/','assessment/']){await page.goto(new URL(route||'./',base).href);await page.locator('main h1').first().waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Overflow '+width+' '+route)}}
+
+ // Shared Academy workspace: actual user interactions, persistence and mobile layout.
+ {
+ const shared=await browser.newPage({viewport:{width:390,height:844}});
+ await shared.goto(base);const launcher=shared.locator('.academy-unified-tools > button');
+ await launcher.click();const dialog=shared.locator('.academy-unified-tools dialog');
+ await dialog.getByLabel('Catatan',{exact:true}).fill('Catatan CI Academy');
+ await shared.reload();await launcher.click();
+ assert.equal(await dialog.getByLabel('Catatan',{exact:true}).inputValue(),'Catatan CI Academy');
+ await dialog.getByRole('button',{name:'Checklist',exact:true}).click();
+ await dialog.getByLabel('Target',{exact:true}).fill('Latihan CI');
+ await dialog.getByRole('button',{name:'Tambah target',exact:true}).click();
+ await dialog.getByLabel('Latihan CI',{exact:true}).check();
+ assert.match(await dialog.textContent(),/1 \/ 1 selesai/);
+ await dialog.getByRole('button',{name:'Flashcard',exact:true}).click();
+ await dialog.getByLabel('Pertanyaan',{exact:true}).fill('2+2?');
+ await dialog.getByLabel('Jawaban',{exact:true}).fill('4');
+ await dialog.getByRole('button',{name:'Tambah kartu',exact:true}).click();
+ await dialog.getByRole('button',{name:'Lihat jawaban',exact:true}).click();
+ assert.equal(await dialog.locator('.academy-flashcard').textContent(),'4');
+ await dialog.getByRole('button',{name:'Fokus',exact:true}).click();
+ await dialog.getByLabel('Menit (1–120)',{exact:true}).fill('1');
+ await dialog.getByRole('button',{name:'Mulai fokus',exact:true}).click();
+ await dialog.getByRole('button',{name:'Jeda',exact:true}).click();
+ await dialog.getByRole('button',{name:'Lanjutkan',exact:true}).click();
+ await dialog.getByRole('button',{name:'Reset timer',exact:true}).click();
+ await dialog.getByRole('button',{name:'Backup',exact:true}).click();
+ const download=shared.waitForEvent('download');await dialog.getByRole('button',{name:'Ekspor JSON',exact:true}).click();
+ assert.equal((await download).suggestedFilename(),'academy-workspace.json');
+ await dialog.getByLabel('Impor backup JSON',{exact:true}).setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+ await dialog.getByRole('status').getByText('Backup tidak valid; data lama tidak berubah').waitFor();
+ assert.equal(await shared.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ await shared.keyboard.press('Escape');assert.equal(await dialog.isVisible(),false);
+ await shared.close();console.log('PASS shared Academy workspace interactions and persistence');
+ }
 assert.deepEqual(errors,[]);console.log('Browser UAT: routes, progress, bookmark, calculator, assessment, Python runtime, multi-file, flowchart, journal, achievement, offline and responsive passed');
 }finally{await browser?.close();server?.kill()}
