@@ -34,6 +34,8 @@ jobs:
           path: dist
   deploy:
     needs: build
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -55,4 +57,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
         env:
-          TEST_URL: https://jxxzy.github.io/netpro-2026/
+          TEST_URL: ${{ needs.deploy.outputs.page_url }}
