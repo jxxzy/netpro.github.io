@@ -20,3 +20,23 @@ html[data-academy-course="pbo"]{font-family:'Segoe UI',Arial,sans-serif;--page:v
 html[data-academy-course="pbo"][data-theme="light"],html[data-academy-course="pbo"] [data-theme="light"]{--page:var(--unified-light-page);--sidebar:var(--unified-light-surface);--surface:var(--unified-light-surface);--surface-raised:var(--unified-light-soft);--surface-soft:#eef1ff;--line:var(--unified-light-line);--text:var(--unified-light-ink);--muted:var(--unified-light-muted);--accent:var(--unified-light-accent)}
 html[data-academy-course="netpro"] body:not(.light){--bg:var(--unified-dark-page);--panel:var(--unified-dark-surface);--edge:var(--unified-dark-line);--text:var(--unified-dark-ink);--muted:var(--unified-dark-muted);--brand:var(--unified-dark-accent);--soft:#252d4b}
 html[data-academy-course="netpro"] body.light{--bg:var(--unified-light-page);--panel:var(--unified-light-surface);--edge:var(--unified-light-line);--text:var(--unified-light-ink);--muted:var(--unified-light-muted);--brand:var(--unified-light-accent);--soft:#eef1ff}
+
+/* Shared workspace interaction, with motion only where it conveys state. */
+.academy-unified-tools dialog{max-width:min(560px,92vw);max-height:85vh;overflow:auto;color-scheme:light dark}
+.academy-unified-tools .academy-workspace-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.academy-unified-tools .academy-workspace-tabs button[aria-pressed=true]{background:#4f46e5;color:white}
+.academy-unified-tools .academy-workspace-panel{display:grid;gap:10px;animation:academy-panel-in .22s ease-out}
+.academy-unified-tools label{display:grid;gap:4px;font-size:14px;overflow-wrap:anywhere}
+.academy-unified-tools input:not([type=checkbox]),.academy-unified-tools textarea{box-sizing:border-box;width:100%;border:1px solid #818cf8;border-radius:8px;padding:8px;font:inherit;color:CanvasText;background:Canvas}
+.academy-unified-tools textarea{resize:vertical}
+.academy-unified-tools .academy-workspace-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.academy-unified-tools .academy-workspace-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid #818cf866;padding:8px 0;animation:academy-item-in .2s ease-out}
+.academy-unified-tools .academy-workspace-list label{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;min-width:0}
+.academy-unified-tools .academy-flashcard{white-space:pre-wrap;overflow-wrap:anywhere;padding:24px;border:1px solid #818cf8;border-radius:12px;animation:academy-card-in .25s ease-out}
+.academy-unified-tools .academy-focus-clock{font-size:2.5rem;font-variant-numeric:tabular-nums;font-weight:700;text-align:center}
+.academy-unified-tools .academy-workspace-status{min-height:1.4em;font-size:13px;overflow-wrap:anywhere}
+.academy-unified-tools button{cursor:pointer;transition:transform .15s ease,background .15s ease}
+.academy-unified-tools button:active{transform:scale(.97)}
+@keyframes academy-panel-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes academy-item-in{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes academy-card-in{from{opacity:.3;transform:perspective(500px) rotateY(8deg)}to{opacity:1;transform:none}}
