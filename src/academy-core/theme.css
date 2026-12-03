@@ -1,14 +1,14 @@
-/* Academy shared design foundation v1 */
-:root{--academy-accent:#6366f1;--academy-accent-hover:#4f46e5;--academy-radius:12px;--academy-motion-fast:150ms;--academy-motion-normal:240ms;--academy-focus:#818cf8}
-:focus-visible{outline:2px solid var(--academy-focus);outline-offset:3px}
+/* Academy shared design foundation v1.1 — isolated tokens */
+:root{--unified-academy-accent:#6366f1;--unified-academy-accent-hover:#4f46e5;--unified-academy-radius:12px;--unified-academy-motion-fast:150ms;--unified-academy-motion-normal:240ms;--unified-academy-focus:#818cf8}
+.academy-unified-tools :focus-visible{outline:2px solid var(--unified-academy-focus);outline-offset:3px}
 .academy-unified-tools{position:fixed;inset-inline-end:16px;bottom:calc(82px + env(safe-area-inset-bottom,0px));z-index:90;font:inherit}
-.academy-unified-tools button,.academy-unified-tools a{font:inherit;border:1px solid #818cf866;border-radius:var(--academy-radius);padding:8px 12px;text-decoration:none}
-.academy-unified-tools>button{background:var(--academy-accent-hover);color:white;box-shadow:0 4px 16px #0003;cursor:pointer}
+.academy-unified-tools button,.academy-unified-tools a{font:inherit;border:1px solid #818cf866;border-radius:var(--unified-academy-radius);padding:8px 12px;text-decoration:none}
+.academy-unified-tools>button{background:var(--unified-academy-accent-hover);color:white;box-shadow:0 4px 16px #0003;cursor:pointer}
 .academy-unified-tools dialog{color:CanvasText;background:Canvas;border:1px solid #818cf866;border-radius:16px;padding:20px;max-width:min(360px,90vw);width:100%;box-sizing:border-box}
-.academy-unified-tools dialog[open]{animation:academy-enter var(--academy-motion-normal) ease-out}
+.academy-unified-tools dialog[open]{animation:academy-enter var(--unified-academy-motion-normal) ease-out}
 .academy-unified-tools dialog::backdrop{background:#0f172a99}
 .academy-unified-tools nav{display:grid;gap:8px;margin:16px 0}
-.academy-unified-tools a{color:CanvasText;transition:background var(--academy-motion-fast)}
+.academy-unified-tools a{color:CanvasText;transition:background var(--unified-academy-motion-fast)}
 .academy-unified-tools a:hover{background:#818cf826}
 @keyframes academy-enter{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 @media(min-width:1100px){.academy-unified-tools{bottom:24px}}
