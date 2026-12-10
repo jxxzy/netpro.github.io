@@ -49,7 +49,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
             WHERE gm.gid=? AND gm.id=? AND gm.id>? AND NOT EXISTS(SELECT 1 FROM group_hidden WHERE mid=gm.id AND uid=?)""",(gid,mid,m["joined_after"],g.uid)).fetchone()
     @app.get("/api/groups")
     @auth
-    def groups_list():
+    def group_api_groups_list():
         rows=db().execute("""SELECT cg.id,cg.name,cg.description,gm.role,
             (SELECT COUNT(*) FROM group_members WHERE gid=cg.id) members,
             (SELECT COUNT(*) FROM group_messages msg WHERE msg.gid=cg.id AND msg.id>max(gm.joined_after,gm.last_read) AND msg.sender!=? AND msg.deleted=0 AND NOT EXISTS(SELECT 1 FROM group_hidden WHERE mid=msg.id AND uid=?)) unread
@@ -57,7 +57,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         return jsonify(groups=[dict(x) for x in rows])
     @app.post("/api/groups")
     @auth
-    def create_group():
+    def group_api_create_group():
         if not rate("group-create:"+str(g.uid),8,3600):return fail("Batas pembuatan grup",429)
         x=body();name=txt(x.get("name",""),80);desc=txt(x.get("description",""),250);ids=x.get("members",[])
         if not name or not isinstance(ids,list) or not 1<=len(ids)<=49:return fail("Nama dan 1–49 anggota diperlukan")
@@ -73,7 +73,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         c.commit();return jsonify(id=gid),201
     @app.get("/api/groups/<int:gid>")
     @auth
-    def group_detail(gid):
+    def group_api_group_detail(gid):
         m=member(gid)
         if not m:return fail("Grup tidak tersedia",404)
         c=db();row=c.execute("SELECT * FROM chat_groups WHERE id=?",(gid,)).fetchone()
@@ -81,7 +81,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         return jsonify(group=dict(row),role=m["role"],members=[dict(r) for r in rows])
     @app.post("/api/groups/<int:gid>/manage")
     @auth
-    def group_manage(gid):
+    def group_api_group_manage(gid):
         if not rate("group-manage:"+str(g.uid),40,60):return fail("Batas perubahan grup",429)
         x=body();action=x.get("action");c=db();c.execute("BEGIN IMMEDIATE")
         m=member(gid)
@@ -122,7 +122,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         c.commit();return jsonify(ok=True)
     @app.get("/api/groups/<int:gid>/messages")
     @auth
-    def messages(gid):
+    def group_api_messages(gid):
         m=member(gid)
         if not m:return fail("Grup tidak tersedia",404)
         before=integer(request.args["before"]) if request.args.get("before") else 9223372036854775807
@@ -134,7 +134,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         return jsonify(messages=[payload(r) for r in reversed(rows[:100])],before=rows[99]["id"] if len(rows)>100 else None)
     @app.post("/api/groups/<int:gid>/messages")
     @auth
-    def send_group(gid):
+    def group_api_send_group(gid):
         if not member(gid):return fail("Grup tidak tersedia",404)
         if not rate("group-send:"+str(g.uid),80,60):return fail("Batas pesan",429)
         x=request.form if request.files else body()
@@ -176,7 +176,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         return jsonify(id=result["id"]),201
     @app.get("/api/groups/<int:gid>/file/<int:mid>")
     @auth
-    def group_file(gid,mid):
+    def group_api_group_file(gid,mid):
         m=member(gid)
         if not m:return fail("File tidak tersedia",404)
         r=getmsg(gid,mid,m)
@@ -190,7 +190,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         return send_file(io.BytesIO(raw),mimetype=mime,as_attachment=mime=="application/octet-stream" or request.args.get("download")=="1",download_name=r["filename"],conditional=True)
     @app.post("/api/groups/<int:gid>/read")
     @auth
-    def group_read(gid):
+    def group_api_group_read(gid):
         m=member(gid)
         if not m:return fail("Grup tidak tersedia",404)
         mid=integer(body().get("id"))
@@ -198,7 +198,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         db().execute("UPDATE group_members SET last_read=max(last_read,?) WHERE gid=? AND uid=?",(mid,gid,g.uid));db().commit();return jsonify(ok=True)
     @app.post("/api/groups/<int:gid>/messages/<int:mid>/reaction")
     @auth
-    def react(gid,mid):
+    def group_api_react(gid,mid):
         c=db();c.execute("BEGIN IMMEDIATE");m=member(gid);r=getmsg(gid,mid,m) if m else None
         if not r or r["deleted"]:c.rollback();return fail("Pesan tidak tersedia",404)
         e=body().get("emoji","")
@@ -208,7 +208,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         c.commit();return jsonify(ok=True)
     @app.post("/api/groups/<int:gid>/delete")
     @auth
-    def group_delete(gid):
+    def group_api_group_delete(gid):
         x=body();ids=x.get("ids");everyone=x.get("everyone") is True;clear=x.get("clear") is True
         c=db();c.execute("BEGIN IMMEDIATE");m=member(gid)
         if not m:c.rollback();return fail("Grup tidak tersedia",404)
