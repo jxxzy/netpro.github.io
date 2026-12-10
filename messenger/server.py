@@ -6,6 +6,7 @@ from .transport import TCPChat
 from .drive_storage import DriveStorage, DriveError
 from .features import install as install_features
 from .groups import install as install_groups, commit_group
+from .lms import install as install_lms
 from .push_service import Push
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
@@ -131,6 +132,8 @@ def headers(res):
     res.headers["Referrer-Policy"]="no-referrer"
     res.headers["X-Frame-Options"]="DENY"
     res.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    if request.path.startswith("/lms/"):
+        res.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     if request.path.startswith("/api/"): res.headers["Cache-Control"]="no-store"
     return res
 RATES=defaultdict(deque)
@@ -162,7 +165,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -749,6 +752,7 @@ def storage_test():
 install_features(app,db,auth,user,active_peer,fail,body,txt,integer,rate,now,FTP,DRIVE,MAX,QUOTA)
 PUSH=Push(app,conn,db,auth,body,fail,token_hash,now,DATA,rate)
 install_groups(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_file,MAX,SAFE_MIME,EMOJI)
+install_lms(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public)
 
 if __name__=="__main__":
     result=provision_accounts()

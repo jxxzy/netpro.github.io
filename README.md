@@ -37,3 +37,5 @@ Module 1, 2, 7, routing and pra-UTS use provided lecturer materials; other topic
 
 ## NetPro Messenger — aplikasi nyata
 [NetPro Messenger](https://netpro-messenger-production.up.railway.app/) is a separate authenticated multi-user web service backed by SQLite, private FTP and WebRTC. GitHub Pages links to the service. See [implementation and deployment notes](messenger/README.md). The FTP teaching simulator remains optional and is not the submitted real chat application.
+
+Connected LMS: https://netpro-messenger-production.up.railway.app/lms/ — same account as Messenger, revision-based personal learning state, announcements, share lesson links into private/group messages. Public GitHub Pages remains the offline learning version; export/import is explicit and never overwrites existing server keys.

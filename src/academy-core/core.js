@@ -1,5 +1,6 @@
 /* Learning Academy shared workspace v2. Same-origin shared study data; course runtimes remain isolated. */
-(()=>{'use strict';
+(async()=>{'use strict';
+const sync=window.NetProLMS;if(sync&&!(await sync.ready))return;
 if(document.querySelector('.academy-unified-tools'))return;
 const KEY='learning-academy.workspace.v2';
 const empty=()=>({version:2,notes:'',tasks:[],cards:[],minutes:25,deadline:0,remaining:0,sessions:0});
@@ -9,7 +10,7 @@ if(s.notes.length>20000||s.tasks.length>200||s.cards.length>200||!int(s.minutes,
 if(s.tasks.some(t=>!t||typeof t.text!=='string'||!t.text.trim()||t.text.length>300||typeof t.done!=='boolean')||s.cards.some(c=>!c||typeof c.front!=='string'||typeof c.back!=='string'||!c.front.trim()||!c.back.trim()||c.front.length>500||c.back.length>1000))throw Error('Data daftar tidak valid');
 return {version:2,notes:s.notes,tasks:s.tasks.map(t=>({text:t.text,done:t.done})),cards:s.cards.map(c=>({front:c.front,back:c.back})),minutes:s.minutes,deadline:s.deadline,remaining:s.remaining,sessions:s.sessions}};
 let state=empty(),warning='';
-try{const raw=localStorage.getItem(KEY);if(raw)state=clean(JSON.parse(raw))}catch{warning='Data lokal tidak dapat dibaca; ekspor sebelum menutup.'}
+try{const raw=sync?.cloud?sync.read(KEY,null):localStorage.getItem(KEY);if(raw)state=clean(sync?.cloud?raw:JSON.parse(raw))}catch{warning='Data lokal tidak dapat dibaca; ekspor sebelum menutup.'}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.addEventListener('click',fn);return b};
 const field=(label,node)=>{const wrap=el('label',label);wrap.append(node);return wrap};
@@ -17,13 +18,13 @@ const courses=[['Algorithm Academy','https://jxxzy.github.io/algoritima1.github.
 const root=el('div',undefined,'academy-unified-tools');
 const launch=button('Academy',()=>{dialog.showModal();render()});launch.setAttribute('aria-haspopup','dialog');
 const dialog=el('dialog');dialog.setAttribute('aria-label','Learning Academy Workspace');
-const title=el('h2','Learning Academy');const intro=el('p','Workspace bersama · data lokal browser');
+const title=el('h2','Learning Academy');const intro=el('p','Workspace bersama · data akun atau lokal browser');
 const nav=el('nav');nav.setAttribute('aria-label','Mata kuliah');
 for(const [name,url] of courses){const a=el('a',name);a.href=url;nav.append(a)}
 const tabs=el('div',undefined,'academy-workspace-tabs');const panel=el('section',undefined,'academy-workspace-panel');
 const status=el('p',warning,'academy-workspace-status');status.setAttribute('role','status');
 const tell=m=>{status.textContent=m};
-function save(next){try{const checked=clean(next);localStorage.setItem(KEY,JSON.stringify(checked));state=checked;return true}catch{tell('Penyimpanan gagal; data lama dipertahankan.');return false}}
+function save(next){try{const checked=clean(next);if(sync?.cloud){if(!sync.save(KEY,checked))throw Error('Sync blocked')}else localStorage.setItem(KEY,JSON.stringify(checked));state=checked;return true}catch{tell('Penyimpanan gagal; data lama dipertahankan.');return false}}
 function commit(patch){return save({...state,...patch})}
 let tab='Catatan',cardIndex=0,revealed=false,timerText=null;
 const tabsList=['Catatan','Checklist','Flashcard','Fokus','Backup'];

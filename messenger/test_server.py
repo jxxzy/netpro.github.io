@@ -107,6 +107,15 @@ class MessengerTest(unittest.TestCase):
         self.assertEqual(self.b.post("/api/messages/bulk-delete",json={"peer":self.aid,"ids":[message],"everyone":True},headers=H).status_code,403)
         self.post(self.a,"messages/bulk-delete",{"peer":self.bid,"ids":[message],"everyone":True})
         self.assertEqual(self.b.get("/api/messages?peer="+str(self.aid)+"&q=Receipt").json["messages"],[])
+        # Shared account LMS state; no cross-account data, optimistic revisions.
+        self.assertEqual(app.test_client().get("/api/lms/state").status_code,401)
+        self.assertEqual(self.post(self.a,"lms/state",{"uid":self.aid,"key":"netpro.done","value":[0,2],"revision":0})["revision"],1)
+        self.assertEqual(self.a.get("/api/lms/summary").json["done"],2)
+        self.assertEqual(self.b.get("/api/lms/state").json["items"],{})
+        self.assertEqual(self.a.post("/api/lms/state",json={"uid":self.bid,"key":"netpro.done","value":[1],"revision":0},headers=H).status_code,409)
+        self.assertEqual(self.a.post("/api/lms/state",json={"uid":self.aid,"key":"netpro.done","value":[1],"revision":0},headers=H).status_code,409)
+        self.assertEqual(self.a.post("/api/lms/state",json={"uid":self.aid,"key":"password","value":"x","revision":0},headers=H).status_code,400)
+        self.assertEqual(self.a.post("/api/lms/announcements",json={"title":"Test","content":"Test","kind":"assignment"},headers=H).status_code,403)
         # Group is distinct from direct chat; no global admin bypass.
         gid=self.post(self.a,"groups",{"name":"NetPro Study","members":[self.bid]})["id"]
         prefix="groups/"+str(gid)
