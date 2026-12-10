@@ -2,6 +2,8 @@
 import base64, ftplib, hashlib, io, json, os, re, secrets, sqlite3, threading, time, tempfile
 from pathlib import Path
 from collections import defaultdict, deque
+from .transport import TCPChat
+from .drive_storage import DriveStorage, DriveError
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -54,6 +56,7 @@ with conn() as c:
     c.execute("CREATE INDEX IF NOT EXISTS audit_actor ON moderation_audit(actor,id)")
     c.execute("CREATE TABLE IF NOT EXISTS deployment_provisioning (key TEXT PRIMARY KEY, created INTEGER NOT NULL)")
     c.commit()
+DRIVE=DriveStorage(conn)
 def db():
     if "db" not in g: g.db=conn()
     return g.db
@@ -155,7 +158,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=str(DATA.name),ftp=FTP.ready,dashboards=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -226,15 +229,21 @@ def present(row):
     d={k:row[k] for k in ("id","sender","recipient","kind","filename","mime","digest","reply","once","opened","deleted","created")}
     d["text"]=row["text"] if not row["deleted"] and not row["once"] else ""
     if row["deleted"] or row["once"]: d.update(filename="",mime="",digest="")
-    d["reactions"]=[dict(x) for x in db().execute("SELECT user,emoji FROM reactions WHERE message=?",(row["id"],))]
+    d["reactions"]=[dict(x) for x in db().execute("SELECT r.user,r.emoji,u.name FROM reactions r JOIN users u ON u.id=r.user WHERE r.message=?",(row["id"],))]
+    if row["kind"]=="contact" and not row["deleted"] and not row["once"]:
+        contact=db().execute("SELECT id,username,name FROM users WHERE id=? AND suspended=0",(row["text"],)).fetchone()
+        d["contact"]=dict(contact) if contact else None
+    if row["sender"]==g.uid:
+        read=db().execute("SELECT last_id FROM reads WHERE user=? AND peer=?",(row["recipient"],g.uid)).fetchone()
+        d["receipt"]="read" if read and read["last_id"]>=row["id"] else "sent"
     return d
 @app.get("/api/messages")
 @auth
 def messages():
     peer=integer(request.args.get("peer"));user(peer)
-    rows=db().execute("""SELECT id,sender,recipient,text,kind,filename,mime,digest,reply,once,opened,deleted,created FROM messages
+    rows=db().execute("""SELECT id,sender,recipient,text,kind,filename,mime,digest,reply,once,opened,deleted,created,file_size FROM messages
      WHERE ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=messages.id) ORDER BY id DESC LIMIT 100""",(g.uid,peer,peer,g.uid,g.uid)).fetchall()
-    return jsonify(messages=[present(x) for x in reversed(rows)])
+    return jsonify(messages=[{**present(x),"size":x["file_size"] if not x["once"] and not x["deleted"] else None} for x in reversed(rows)])
 @app.post("/api/read")
 @auth
 def read():
@@ -252,22 +261,50 @@ class FTPBridge:
         self.server=FTPServer(("127.0.0.1",0),handler)
         self.port=self.server.socket.getsockname()[1]
         threading.Thread(target=self.server.serve_forever,kwargs={"timeout":0.1,"blocking":True,"handle_exit":False},daemon=True).start()
-        self.lock=threading.Lock();self.ready=True
+        self.lock=threading.Lock();self.events=deque(maxlen=100);self.ready=True
     def roundtrip(self,data):
-        name=secrets.token_hex(24);out=io.BytesIO()
+        name=secrets.token_hex(24);out=io.BytesIO();start=time.monotonic();success=False;up=0;down=0
+        def uploaded(block):
+            nonlocal up
+            up+=len(block)
+        def downloaded(block):
+            nonlocal down
+            down+=len(block);out.write(block)
         with self.lock:
             try:
                 with ftplib.FTP() as ftp:
                     ftp.connect("127.0.0.1",self.port,timeout=15)
                     ftp.login(self.username,self.password);ftp.set_pasv(True)
-                    ftp.storbinary("STOR "+name,io.BytesIO(data),65536)
-                    ftp.retrbinary("RETR "+name,out.write,65536)
+                    ftp.storbinary("STOR "+name,io.BytesIO(data),65536,uploaded)
+                    ftp.retrbinary("RETR "+name,downloaded,65536)
                     ftp.delete(name)
                 result=out.getvalue()
                 if len(result)!=len(data) or hashlib.sha256(result).digest()!=hashlib.sha256(data).digest(): raise RuntimeError("FTP integrity mismatch")
-                return result
-            finally: (Path(self.root.name)/name).unlink(missing_ok=True)
+                success=True;return result
+            finally:
+                (Path(self.root.name)/name).unlink(missing_ok=True)
+                self.events.append({"at":now(),"stor_bytes":up,"retr_bytes":down,"size":len(data),"ok":success,"ms":round((time.monotonic()-start)*1000)})
 FTP=FTPBridge()
+def commit_tcp(m,data):
+    # The receiver of the actual TCP frame owns the DB write and permission check.
+    with conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        existing=c.execute("SELECT id FROM messages WHERE sender=? AND request_id=?",(m["sender"],m["request_id"])).fetchone()
+        if existing:return {"id":existing["id"]}
+        if c.execute("SELECT COUNT(*) FROM users WHERE id IN (?,?) AND suspended=0",(m["sender"],m["recipient"])).fetchone()[0]!=2:
+            return {"error":"Akun dinonaktifkan","status":403}
+        if m["size"] is not None and c.execute("SELECT COALESCE(SUM(file_size),0) FROM messages WHERE deleted=0 AND (data IS NOT NULL OR drive_id IS NOT NULL)").fetchone()[0]+m["size"]>QUOTA:
+            return {"error":"Kuota file server tercapai","status":507}
+        cur=c.execute("""INSERT INTO messages(sender,recipient,text,kind,filename,mime,digest,data,reply,once,created,drive_id,file_size,request_id)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(m["sender"],m["recipient"],m["text"],m["kind"],m["name"],m["mime"],m["digest"],data,m["reply"],m["once"],now(),m["drive_id"],m["size"],m["request_id"]))
+        if m["drive_id"]:c.execute("DELETE FROM drive_cleanup WHERE id=?",(m["drive_id"],))
+        return {"id":cur.lastrowid}
+TCP=TCPChat(commit_tcp)
+
+def attachment(m):
+    if m["drive_id"]:return DRIVE.get(m["drive_id"],m["file_size"],m["digest"])
+    return m["data"]
+
 def safe_file(name):
     if not name or len(name.encode())>220 or re.search(r'[\x00-\x1f/\\<>:"|?*]',name) or name in (".",".."): raise ValueError("Nama file tidak valid")
     return name
@@ -279,6 +316,12 @@ def send():
     x=request.form if multipart else body()
     peer=integer(x.get("peer"));active_peer(peer)
     if peer==g.uid: raise ValueError("Tidak dapat mengirim ke diri sendiri")
+    request_id=x.get("request_id") or secrets.token_hex(16)
+    if not isinstance(request_id,str) or not re.fullmatch(r"[a-f0-9]{32}",request_id):raise ValueError("Request ID tidak valid")
+    previous=db().execute("SELECT id,recipient FROM messages WHERE sender=? AND request_id=?",(g.uid,request_id)).fetchone()
+    if previous:
+        if previous["recipient"]!=peer:return fail("Request ID konflik",409)
+        return jsonify(message=present(get_message(previous["id"]))),200
     text=txt(x.get("text",""),4000);kind="text";name=mime=digest="";data=None
     once=x.get("once") in (True,"true","1",1)
     reply=integer(x.get("reply")) if x.get("reply") else None
@@ -299,23 +342,26 @@ def send():
         contact_id=integer(x["contact"]);user(contact_id)
         text=str(contact_id);kind="contact"
     elif not text: raise ValueError("Pesan kosong")
-    try:
-        db().execute("BEGIN IMMEDIATE")
-        if user(g.uid)["suspended"] or user(peer)["suspended"]:
-            db().rollback();return fail("Akun dinonaktifkan",403)
-        if data is not None and db().execute("SELECT COALESCE(SUM(length(data)),0) FROM messages").fetchone()[0]+len(data)>QUOTA:
-            db().rollback();return fail("Kuota file server tercapai",507)
-        cur=db().execute("INSERT INTO messages(sender,recipient,text,kind,filename,mime,digest,data,reply,once,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(g.uid,peer,text,kind,name,mime,digest,data,reply,int(once),now()))
-        db().commit()
-    except: db().rollback();raise
-    return jsonify(message=present(get_message(cur.lastrowid))),201
+    size=len(data) if data is not None else None;drive_id=None
+    if data is not None and DRIVE.configured:
+        try:drive_id=DRIVE.put(data)
+        except DriveError:return fail("Google Drive belum siap; periksa OAuth dan izin folder",503)
+        data=None
+    metadata={"sender":g.uid,"recipient":peer,"text":text,"kind":kind,"name":name,"mime":mime,"digest":digest,"reply":reply,"once":int(once),"drive_id":drive_id,"size":size,"request_id":request_id}
+    try:result=TCP.deliver(metadata,data)
+    except Exception:
+        existing=db().execute("SELECT id FROM messages WHERE sender=? AND request_id=?",(g.uid,request_id)).fetchone()
+        if not existing:return fail("TCP chat tidak tersedia",502)
+        result={"id":existing["id"]}
+    if "id" not in result:return fail(result.get("error","TCP gagal"),result.get("status",502))
+    return jsonify(message=present(get_message(result["id"]))),201
 SAFE_MIME={"audio/mpeg","audio/ogg","audio/wav","audio/webm","audio/mp4","video/mp4","video/webm","video/ogg","image/jpeg","image/png","image/gif","image/webp"}
 @app.get("/api/file/<int:mid>")
 @auth
 def file(mid):
     m=get_message(mid)
-    if m["deleted"] or m["once"] or m["kind"]!="file" or not visible(m) or m["data"] is None: return fail("File tidak tersedia",404)
-    try: raw=FTP.roundtrip(m["data"])
+    if m["deleted"] or m["once"] or m["kind"]!="file" or not visible(m) or (m["data"] is None and not m["drive_id"]): return fail("File tidak tersedia",404)
+    try: raw=FTP.roundtrip(attachment(m))
     except Exception: return fail("FTP gagal",502)
     if hashlib.sha256(raw).hexdigest()!=m["digest"]: return fail("Integritas file gagal",502)
     mime=m["mime"] if m["mime"] in SAFE_MIME else "application/octet-stream"
@@ -327,14 +373,14 @@ def open_once(mid):
     try:
         m=get_message(mid)
         if m["recipient"]!=g.uid or not m["once"] or m["opened"] or m["deleted"] or not visible(m): c.rollback();return fail("Pesan sekali lihat tidak tersedia",410)
-        data=m["data"]
-        if data is not None:
-            try: data=FTP.roundtrip(data)
+        data=None
+        if m["data"] is not None or m["drive_id"]:
+            try: data=FTP.roundtrip(attachment(m))
             except Exception: c.rollback();return fail("FTP gagal",502)
             if hashlib.sha256(data).hexdigest()!=m["digest"]: c.rollback();return fail("Integritas file gagal",502)
         result={k:m[k] for k in ("kind","text","filename","mime","digest")}
         if data is not None: result["base64"]=base64.b64encode(data).decode()
-        c.execute("UPDATE messages SET opened=1,text='',data=NULL,filename='',mime='',digest='' WHERE id=?",(mid,));c.commit()
+        c.execute("UPDATE messages SET opened=1,text='',data=NULL,drive_id=NULL,file_size=NULL,filename='',mime='',digest='' WHERE id=?",(mid,));c.commit()
         return jsonify(result)
     except: c.rollback();raise
 @app.post("/api/delete/<int:mid>")
@@ -343,7 +389,7 @@ def delete(mid):
     m=get_message(mid)
     if body().get("everyone"):
         if m["sender"]!=g.uid: return fail("Hanya pengirim dapat menghapus untuk semua",403)
-        db().execute("UPDATE messages SET deleted=1,text='',data=NULL,filename='',mime='',digest='' WHERE id=?",(mid,))
+        db().execute("UPDATE messages SET deleted=1,text='',data=NULL,drive_id=NULL,file_size=NULL,filename='',mime='',digest='' WHERE id=?",(mid,))
         db().execute("DELETE FROM reactions WHERE message=?",(mid,))
     else: db().execute("INSERT OR IGNORE INTO hidden VALUES(?,?)",(g.uid,mid))
     db().commit();return jsonify(ok=True)
@@ -456,7 +502,7 @@ def dashboard():
         "unread":count("""SELECT COUNT(*) FROM messages m WHERE recipient=? AND deleted=0
             AND id>COALESCE((SELECT last_id FROM reads WHERE user=? AND peer=m.sender),0)
             AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=m.id)""",(uid,uid,uid)),
-        "files":count("SELECT COUNT(*) FROM messages WHERE (sender=? OR recipient=?) AND data IS NOT NULL AND deleted=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=messages.id)",(uid,uid,uid)),
+        "files":count("SELECT COUNT(*) FROM messages WHERE (sender=? OR recipient=?) AND (data IS NOT NULL OR drive_id IS NOT NULL) AND deleted=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=messages.id)",(uid,uid,uid)),
         "calls":count("SELECT COUNT(*) FROM calls WHERE caller=? OR callee=?",(uid,uid))
     }
     recent=c.execute("""SELECT c.id,c.kind,c.state,c.created,u.username,u.name
@@ -473,9 +519,9 @@ def dashboard():
         }
     if g.role=="superadmin":
         result["system"]={"messages":count("SELECT COUNT(*) FROM messages WHERE deleted=0"),
-            "files":count("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL"),
-            "storage_bytes":count("SELECT COALESCE(SUM(length(data)),0) FROM messages"),
-            "quota_bytes":QUOTA,"ftp":FTP.ready,
+            "files":count("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL OR drive_id IS NOT NULL"),
+            "storage_bytes":count("SELECT COALESCE(SUM(file_size),0) FROM messages"),
+            "quota_bytes":QUOTA,"ftp":FTP.ready,"tcp":TCP.stats()["online"],"drive":DRIVE.status(),
             "turn_configured":all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),
             "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
     return jsonify(result)
@@ -597,6 +643,51 @@ def change_password():
     c.execute("DELETE FROM sessions WHERE user_id=? AND token!=?",(g.uid,token_hash(request.cookies["np_session"])))
     c.commit()
     return jsonify(ok=True)
+
+
+@app.get("/api/admin/network")
+@auth
+def network():
+    if g.role!="superadmin":return fail("Akses superadmin diperlukan",403)
+    c=db()
+    return jsonify(tcp=TCP.stats(),ftp={"online":FTP.ready,"port":FTP.port,"events":list(FTP.events)},
+        drive=DRIVE.status(),legacy_files=c.execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL").fetchone()[0],
+        drive_files=c.execute("SELECT COUNT(*) FROM messages WHERE drive_id IS NOT NULL").fetchone()[0],
+        pending_cleanup=c.execute("SELECT COUNT(*) FROM drive_cleanup").fetchone()[0],
+        inventory=[dict(x) for x in c.execute("SELECT id,mime,file_size,created,CASE WHEN drive_id IS NULL THEN 'local' ELSE 'drive' END storage FROM messages WHERE (data IS NOT NULL OR drive_id IS NOT NULL) AND deleted=0 ORDER BY id DESC LIMIT 50")])
+
+@app.post("/api/admin/storage/verify")
+@auth
+def storage_verify():
+    if g.role!="superadmin":return fail("Akses superadmin diperlukan",403)
+    if not rate("storage-verify:"+str(g.uid),3,60):return fail("Batas verifikasi",429)
+    try:DRIVE.validate_folder(force=True)
+    except DriveError as e:return fail(str(e),503)
+    return jsonify(drive=DRIVE.status())
+
+@app.post("/api/admin/storage/migrate")
+@auth
+def storage_migrate():
+    if g.role!="superadmin":return fail("Akses superadmin diperlukan",403)
+    if body().get("confirm") is not True:return fail("Konfirmasi diperlukan")
+    if not rate("storage-migrate:"+str(g.uid),5,60):return fail("Batas migrasi",429)
+    # One attachment per request, no DB write lock during external transfer.
+    m=db().execute("SELECT id,data,digest,file_size FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0 ORDER BY id LIMIT 1").fetchone()
+    if not m:return jsonify(migrated=0,remaining=0)
+    try:
+        raw=FTP.roundtrip(m["data"])
+        if hashlib.sha256(raw).hexdigest()!=m["digest"]:return fail("Integritas sumber gagal",502)
+        fid=DRIVE.put(raw)
+        DRIVE.get(fid,len(raw),m["digest"])
+    except Exception:return fail("Migrasi dihentikan; sumber lokal dipertahankan",503)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    if user(g.uid)["role"]!="superadmin" or user(g.uid)["suspended"]:
+        c.rollback();return fail("Akses ditolak",403)
+    cur=c.execute("UPDATE messages SET drive_id=?,data=NULL,file_size=? WHERE id=? AND drive_id IS NULL AND data IS NOT NULL AND digest=? AND deleted=0",(fid,len(raw),m["id"],m["digest"]))
+    if cur.rowcount:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
+    audit(g.uid,g.uid,"storage_migrate","Attachment migrated: "+str(m["id"]) if cur.rowcount else "Attachment changed; migration skipped")
+    c.commit()
+    return jsonify(migrated=cur.rowcount,remaining=c.execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL").fetchone()[0])
 
 if __name__=="__main__":
     result=provision_accounts()

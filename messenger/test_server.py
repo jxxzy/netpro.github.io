@@ -66,6 +66,12 @@ class MessengerTest(unittest.TestCase):
         self.post(self.a,"logout",{})
         self.assertEqual(self.a.get("/api/me").status_code,401)
         self.post(self.a,"login",{"username":"alya","password":"test-password-123"})
+        # Real framed TCP and file transport instrumentation; no public raw ports.
+        from messenger.server import TCP
+        self.assertGreater(len(TCP.stats()["events"]),0)
+        self.assertTrue(any(x["ok"] for x in TCP.stats()["events"]))
+        self.assertTrue(any(x["stor_bytes"]==len(raw) and x["retr_bytes"]==len(raw) and x["ok"] for x in FTP.events))
+        self.assertEqual(self.a.get("/api/admin/network").status_code,403)
         # Role migration, self dashboard, one-time owner claim and strict RBAC.
         os.environ["NETPRO_SETUP_TOKEN"]="test-only-setup-secret-long-enough-1234"
         self.assertEqual(self.a.get("/api/me").json["user"]["role"],"user")
@@ -75,6 +81,8 @@ class MessengerTest(unittest.TestCase):
         self.assertEqual(self.post(self.a,"setup-superadmin",{"token":os.environ["NETPRO_SETUP_TOKEN"]})["user"]["role"],"superadmin")
         self.assertEqual(self.b.post("/api/setup-superadmin",json={"token":os.environ["NETPRO_SETUP_TOKEN"]},headers=H).status_code,409)
         self.assertIn("system",self.a.get("/api/dashboard").json)
+        self.assertTrue(self.a.get("/api/admin/network").json["tcp"]["online"])
+        self.assertEqual(self.a.post("/api/admin/storage/verify",json={},headers=H).status_code,503)
         self.post(self.a,"admin/users/"+str(self.bid),{"action":"grant_admin"})
         self.assertEqual(self.b.get("/api/me").json["user"]["role"],"admin")
         self.assertIn("moderation",self.b.get("/api/dashboard").json)

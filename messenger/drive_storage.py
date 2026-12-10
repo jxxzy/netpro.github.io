@@ -1,0 +1,108 @@
+"""Google Drive storage with explicit private-folder gate and verified object writes."""
+import hashlib, json, os, threading, time, uuid
+from urllib.parse import quote
+import requests
+
+class DriveError(RuntimeError):pass
+class DriveStorage:
+    def __init__(self,conn):
+        self.conn=conn;self.lock=threading.RLock();self.token=None;self.exp=0;self.checked=0
+        self.folder=os.environ.get("NETPRO_DRIVE_FOLDER_ID","")
+        self.client=os.environ.get("NETPRO_DRIVE_CLIENT_ID","")
+        self.secret=os.environ.get("NETPRO_DRIVE_CLIENT_SECRET","")
+        self.refresh=os.environ.get("NETPRO_DRIVE_REFRESH_TOKEN","")
+        self.configured=bool(self.folder and self.client and self.secret and self.refresh)
+        self.verified=False
+        with conn() as c:
+            cols={r["name"] for r in c.execute("PRAGMA table_info(messages)")}
+            if "drive_id" not in cols:c.execute("ALTER TABLE messages ADD COLUMN drive_id TEXT")
+            if "file_size" not in cols:c.execute("ALTER TABLE messages ADD COLUMN file_size INTEGER")
+            if "request_id" not in cols:c.execute("ALTER TABLE messages ADD COLUMN request_id TEXT")
+            c.execute("UPDATE messages SET file_size=length(data) WHERE data IS NOT NULL AND file_size IS NULL")
+            c.execute("CREATE UNIQUE INDEX IF NOT EXISTS msg_request ON messages(sender,request_id) WHERE request_id IS NOT NULL")
+            c.execute("CREATE TABLE IF NOT EXISTS drive_cleanup(id TEXT PRIMARY KEY,created INTEGER NOT NULL)")
+            c.execute("""CREATE TRIGGER IF NOT EXISTS drive_cleanup_on_update AFTER UPDATE OF drive_id ON messages
+                WHEN OLD.drive_id IS NOT NULL AND NEW.drive_id IS NULL
+                BEGIN INSERT OR IGNORE INTO drive_cleanup VALUES(OLD.drive_id,strftime('%s','now')); END""")
+        if self.configured:threading.Thread(target=self.worker,daemon=True).start()
+    def access(self):
+        if not self.configured:raise DriveError("OAuth Google Drive belum dikonfigurasi")
+        with self.lock:
+            if self.token and self.exp>time.time()+60:return self.token
+            try:
+                res=requests.post("https://oauth2.googleapis.com/token",data={"client_id":self.client,"client_secret":self.secret,"refresh_token":self.refresh,"grant_type":"refresh_token"},timeout=15,allow_redirects=False)
+                if res.status_code!=200:raise DriveError("OAuth Google Drive gagal")
+                j=res.json();self.token=j["access_token"];self.exp=time.time()+int(j.get("expires_in",3600));return self.token
+            except (requests.RequestException,ValueError,KeyError):raise DriveError("OAuth Google Drive tidak tersedia") from None
+    def request(self,method,path,**kw):
+        headers=kw.pop("headers",{});headers["Authorization"]="Bearer "+self.access()
+        try:r=requests.request(method,path,headers=headers,timeout=(10,40),allow_redirects=False,**kw)
+        except requests.RequestException:raise DriveError("Koneksi Google Drive gagal") from None
+        if r.status_code==401:
+            with self.lock:self.token=None;self.exp=0
+        if not 200<=r.status_code<300:
+            if method=="DELETE" and r.status_code==404:return r
+            raise DriveError("Google Drive HTTP "+str(r.status_code))
+        return r
+    def validate_folder(self,force=False):
+        with self.lock:
+            if not force and self.verified and time.monotonic()-self.checked<30:return
+            self.verified=False
+            endpoint="https://www.googleapis.com/drive/v3/files/"+quote(self.folder,safe="")
+            info=self.request("GET",endpoint,params={"fields":"id,mimeType,trashed,capabilities(canAddChildren)","supportsAllDrives":"true"}).json()
+            if info.get("mimeType")!="application/vnd.google-apps.folder" or info.get("trashed") or not info.get("capabilities",{}).get("canAddChildren"):raise DriveError("Folder Drive tidak dapat ditulis")
+            token=None;owner=False
+            for _ in range(100):
+                args={"fields":"nextPageToken,permissions(type,role,deleted)","supportsAllDrives":"true","pageSize":100}
+                if token:args["pageToken"]=token
+                j=self.request("GET",endpoint+"/permissions",params=args).json()
+                for perm in j.get("permissions",[]):
+                    if perm.get("deleted"):continue
+                    if perm.get("type")!="user" or perm.get("role")!="owner":raise DriveError("Folder harus Restricted dan hanya memiliki izin pemilik")
+                    owner=True
+                token=j.get("nextPageToken")
+                if not token:break
+            if token or not owner:raise DriveError("Privasi folder tidak terverifikasi")
+            self.verified=True;self.checked=time.monotonic()
+    def put(self,raw):
+        self.validate_folder()
+        # Use opaque names; never publish any public permission or direct Drive URL.
+        boundary="netpro_"+uuid.uuid4().hex
+        meta=json.dumps({"name":uuid.uuid4().hex+".bin","parents":[self.folder],"mimeType":"application/octet-stream","appProperties":{"netpro":"attachment"}},separators=(",",":")).encode()
+        content=(("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").encode()+meta+
+            ("\r\n--"+boundary+"\r\nContent-Type: application/octet-stream\r\n\r\n").encode()+raw+("\r\n--"+boundary+"--\r\n").encode())
+        j=self.request("POST","https://www.googleapis.com/upload/drive/v3/files",params={"uploadType":"multipart","fields":"id,size,md5Checksum,parents","supportsAllDrives":"true"},headers={"Content-Type":"multipart/related; boundary="+boundary},data=content).json()
+        fid=j.get("id")
+        if not isinstance(fid,str) or not fid:raise DriveError("Drive object ID missing")
+        # Mark as an orphan candidate immediately; commit removes this entry.
+        with self.conn() as c:c.execute("INSERT OR IGNORE INTO drive_cleanup VALUES(?,?)",(fid,int(time.time())))
+        if str(j.get("size"))!=str(len(raw)) or j.get("md5Checksum")!=hashlib.md5(raw).hexdigest() or self.folder not in j.get("parents",[]):
+            raise DriveError("Verifikasi upload Google Drive gagal")
+        return fid
+    def get(self,fid,size,digest):
+        self.validate_folder()
+        r=self.request("GET","https://www.googleapis.com/drive/v3/files/"+quote(fid,safe=""),params={"alt":"media","supportsAllDrives":"true"},stream=True)
+        with r:
+            out=bytearray()
+            for chunk in r.iter_content(65536):
+                out.extend(chunk)
+                if len(out)>size:raise DriveError("Ukuran file Drive berbeda")
+        raw=bytes(out)
+        if len(raw)!=size or hashlib.sha256(raw).hexdigest()!=digest:raise DriveError("SHA-256 Google Drive berbeda")
+        return raw
+    def worker(self):
+        while True:
+            try:
+                self.validate_folder(force=True)
+                # Delete only application-generated orphan/deletion queue entries
+                # older than 10 minutes, never any file referenced by a message.
+                with self.conn() as c:
+                    rows=c.execute("SELECT id FROM drive_cleanup WHERE created<? AND NOT EXISTS(SELECT 1 FROM messages WHERE drive_id=drive_cleanup.id) LIMIT 20",(int(time.time())-600,)).fetchall()
+                for row in rows:
+                    fid=row["id"]
+                    self.request("DELETE","https://www.googleapis.com/drive/v3/files/"+quote(fid,safe=""),params={"supportsAllDrives":"true"})
+                    with self.conn() as c:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
+            except Exception:self.verified=False
+            time.sleep(60)
+    def status(self):
+        return {"configured":self.configured,"verified":self.verified,"mode":"google_drive" if self.configured and self.verified else "drive_blocked" if self.configured else "local_legacy"}
