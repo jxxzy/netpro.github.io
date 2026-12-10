@@ -18,3 +18,6 @@ When Drive is configured, startup runs a synthetic FTP/Drive upload, download, S
 
 ### Messenger features
 Profile photos and 24-hour media/text updates (mutual contacts), status viewer lists, message search/pagination, delivered/read receipts, typing, contact book, multi-message deletion, browser recording, transfer progress and opt-in Web Push. Push uses persistent VAPID keys, provider allowlist, generic notifications and session-bound subscriptions. A real device/browser permission and supported push provider are required; browser automation does not prove delivery on a physical phone. Voice/video calling still uses WebRTC STUN unless TURN credentials are configured. Chat messages travel through actual internal TCP and the web client currently polls authenticated endpoints. No end-to-end encryption.
+
+## Private group chat
+Separate group membership, owner/admin/member roles independent of platform roles, group TCP message commit, FTP and verified Drive files, reply/reaction, unread/read, search and deletion. New members only see messages sent after joining; removed members lose access. Maximum 50 members/group; calls and one-view remain direct-only. No public group discovery or links.

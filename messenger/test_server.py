@@ -107,6 +107,35 @@ class MessengerTest(unittest.TestCase):
         self.assertEqual(self.b.post("/api/messages/bulk-delete",json={"peer":self.aid,"ids":[message],"everyone":True},headers=H).status_code,403)
         self.post(self.a,"messages/bulk-delete",{"peer":self.bid,"ids":[message],"everyone":True})
         self.assertEqual(self.b.get("/api/messages?peer="+str(self.aid)+"&q=Receipt").json["messages"],[])
+        # Group is distinct from direct chat; no global admin bypass.
+        gid=self.post(self.a,"groups",{"name":"NetPro Study","members":[self.bid]})["id"]
+        prefix="groups/"+str(gid)
+        self.assertEqual(self.c.get("/api/"+prefix).status_code,404)
+        self.assertEqual(self.c.get("/api/"+prefix+"/messages").status_code,404)
+        mid=self.post(self.a,prefix+"/messages",{"text":"Private group hello"})["id"]
+        self.assertEqual(self.b.get("/api/"+prefix+"/messages").json["messages"][0]["text"],"Private group hello")
+        self.assertEqual(self.c.post("/api/"+prefix+"/messages",json={"text":"not allowed"},headers=H).status_code,404)
+        self.assertEqual(self.b.post("/api/"+prefix+"/manage",json={"action":"add","uid":self.cid},headers=H).status_code,403)
+        self.post(self.b,prefix+"/messages/"+str(mid)+"/reaction",{"emoji":"👍"})
+        self.post(self.b,prefix+"/messages",{"text":"Reply in group","reply":mid})
+        self.post(self.b,prefix+"/read",{"id":mid})
+        raw_group=b"group attachment bytes"
+        file_resp=self.a.post("/api/"+prefix+"/messages",data={"file":(io.BytesIO(raw_group),"group.txt")},headers=H)
+        self.assertEqual(file_resp.status_code,201,file_resp.get_json())
+        file_mid=file_resp.json["id"]
+        self.assertEqual(self.b.get("/api/"+prefix+"/file/"+str(file_mid)).data,raw_group)
+        self.assertEqual(self.c.get("/api/"+prefix+"/file/"+str(file_mid)).status_code,404)
+        self.post(self.a,prefix+"/manage",{"action":"add","uid":self.cid})
+        self.assertEqual(self.c.get("/api/"+prefix+"/messages").json["messages"],[])
+        self.assertEqual(self.c.get("/api/"+prefix+"/file/"+str(file_mid)).status_code,404)
+        new=self.post(self.a,prefix+"/messages",{"text":"Welcome"})["id"]
+        self.assertEqual(self.c.get("/api/"+prefix+"/messages").json["messages"][0]["id"],new)
+        self.post(self.a,prefix+"/manage",{"action":"promote","uid":self.bid})
+        self.post(self.b,prefix+"/manage",{"action":"remove","uid":self.cid})
+        self.assertEqual(self.c.get("/api/"+prefix+"/messages").status_code,404)
+        self.assertEqual(self.b.post("/api/"+prefix+"/manage",json={"action":"remove","uid":self.aid},headers=H).status_code,403)
+        self.post(self.a,prefix+"/delete",{"ids":[file_mid],"everyone":True})
+        self.assertEqual(self.b.get("/api/"+prefix+"/file/"+str(file_mid)).status_code,404)
         # Role migration, self dashboard, one-time owner claim and strict RBAC.
         os.environ["NETPRO_SETUP_TOKEN"]="test-only-setup-secret-long-enough-1234"
         self.assertEqual(self.a.get("/api/me").json["user"]["role"],"user")

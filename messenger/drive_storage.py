@@ -2,6 +2,7 @@
 import hashlib, json, os, threading, time, uuid
 from urllib.parse import quote
 import requests
+from .groups import SCHEMA as GROUP_SCHEMA
 
 class DriveError(RuntimeError):
     def __init__(self,message,code="drive_error"):
@@ -36,6 +37,7 @@ class DriveStorage:
                 CREATE TRIGGER IF NOT EXISTS media_delete_cleanup AFTER DELETE ON profile_media WHEN OLD.drive_id IS NOT NULL
                     BEGIN INSERT OR IGNORE INTO drive_cleanup VALUES(OLD.drive_id,strftime('%s','now'));END;
             """)
+            c.executescript(GROUP_SCHEMA)
             cols={r["name"] for r in c.execute("PRAGMA table_info(calls)")}
             if "end_reason" not in cols:c.execute("ALTER TABLE calls ADD COLUMN end_reason TEXT NOT NULL DEFAULT ''")
             if "accepted_at" not in cols:c.execute("ALTER TABLE calls ADD COLUMN accepted_at INTEGER NOT NULL DEFAULT 0")
@@ -173,7 +175,7 @@ class DriveStorage:
                 # older than 10 minutes, never any file referenced by a message.
                 with self.conn() as c:
                     c.execute("DELETE FROM profile_media WHERE kind='story' AND created<=?",(int(time.time())-86400,))
-                    rows=c.execute("SELECT id FROM drive_cleanup WHERE created<? AND NOT EXISTS(SELECT 1 FROM messages WHERE drive_id=drive_cleanup.id) AND NOT EXISTS(SELECT 1 FROM profile_media WHERE drive_id=drive_cleanup.id) LIMIT 20",(int(time.time())-600,)).fetchall()
+                    rows=c.execute("SELECT id FROM drive_cleanup WHERE created<? AND NOT EXISTS(SELECT 1 FROM messages WHERE drive_id=drive_cleanup.id) AND NOT EXISTS(SELECT 1 FROM profile_media WHERE drive_id=drive_cleanup.id) AND NOT EXISTS(SELECT 1 FROM group_messages WHERE drive_id=drive_cleanup.id) LIMIT 20",(int(time.time())-600,)).fetchall()
                 for row in rows:
                     fid=row["id"]
                     self.request("DELETE","https://www.googleapis.com/drive/v3/files/"+quote(fid,safe=""),params={"supportsAllDrives":"true"})

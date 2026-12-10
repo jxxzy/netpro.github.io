@@ -16,7 +16,7 @@ def media_valid(raw,mime):
 def install(app,db,auth,user,active_peer,fail,body,txt,integer,rate,now,FTP,DRIVE,MAX,QUOTA):
     def used(c):
         return c.execute("""SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages WHERE deleted=0)+
-            (SELECT COALESCE(SUM(size),0) FROM profile_media)""").fetchone()[0]
+            (SELECT COALESCE(SUM(size),0) FROM profile_media)+(SELECT COALESCE(SUM(file_size),0) FROM group_messages WHERE deleted=0)""").fetchone()[0]
     def upload(item,allowed,limit):
         if not item:raise ValueError("File diperlukan")
         raw=item.stream.read(limit+1);mime=item.mimetype

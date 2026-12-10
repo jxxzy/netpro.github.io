@@ -5,6 +5,7 @@ from collections import defaultdict, deque
 from .transport import TCPChat
 from .drive_storage import DriveStorage, DriveError
 from .features import install as install_features
+from .groups import install as install_groups, commit_group
 from .push_service import Push
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
@@ -161,7 +162,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -299,13 +300,14 @@ def commit_tcp(m,data):
     # The receiver of the actual TCP frame owns the DB write and permission check.
     with conn() as c:
         c.execute("BEGIN IMMEDIATE")
+        if m.get("group") is True:return commit_group(c,m,data,QUOTA,now)
         existing=c.execute("SELECT id,recipient FROM messages WHERE sender=? AND request_id=?",(m["sender"],m["request_id"])).fetchone()
         if existing:
             if existing["recipient"]!=m["recipient"]:return {"error":"Request ID konflik","status":409}
             return {"id":existing["id"]}
         if c.execute("SELECT COUNT(*) FROM users WHERE id IN (?,?) AND suspended=0",(m["sender"],m["recipient"])).fetchone()[0]!=2:
             return {"error":"Akun dinonaktifkan","status":403}
-        if m["size"] is not None and c.execute("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages WHERE deleted=0)+(SELECT COALESCE(SUM(size),0) FROM profile_media)").fetchone()[0]+m["size"]>QUOTA:
+        if m["size"] is not None and c.execute("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages WHERE deleted=0)+(SELECT COALESCE(SUM(size),0) FROM profile_media)+(SELECT COALESCE(SUM(file_size),0) FROM group_messages WHERE deleted=0)").fetchone()[0]+m["size"]>QUOTA:
             return {"error":"Kuota file server tercapai","status":507}
         cur=c.execute("""INSERT INTO messages(sender,recipient,text,kind,filename,mime,digest,data,reply,once,created,drive_id,file_size,request_id)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(m["sender"],m["recipient"],m["text"],m["kind"],m["name"],m["mime"],m["digest"],data,m["reply"],m["once"],now(),m["drive_id"],m["size"],m["request_id"]))
@@ -536,7 +538,7 @@ def dashboard():
     if g.role=="superadmin":
         result["system"]={"messages":count("SELECT COUNT(*) FROM messages WHERE deleted=0"),
             "files":count("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL OR drive_id IS NOT NULL"),
-            "storage_bytes":count("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages)+(SELECT COALESCE(SUM(size),0) FROM profile_media)"),
+            "storage_bytes":count("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages)+(SELECT COALESCE(SUM(size),0) FROM profile_media)+(SELECT COALESCE(SUM(file_size),0) FROM group_messages WHERE deleted=0)"),
             "quota_bytes":QUOTA,"ftp":FTP.ready,"tcp":TCP.stats()["online"],"drive":DRIVE.status(),
             "turn_configured":all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),
             "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
@@ -740,6 +742,7 @@ def storage_test():
 
 install_features(app,db,auth,user,active_peer,fail,body,txt,integer,rate,now,FTP,DRIVE,MAX,QUOTA)
 PUSH=Push(app,conn,db,auth,body,fail,token_hash,now,DATA,rate)
+install_groups(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_file,MAX,SAFE_MIME,EMOJI)
 
 if __name__=="__main__":
     result=provision_accounts()
