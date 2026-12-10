@@ -24,6 +24,21 @@ class DriveStorage:
             c.execute("UPDATE messages SET file_size=length(data) WHERE data IS NOT NULL AND file_size IS NULL")
             c.execute("CREATE UNIQUE INDEX IF NOT EXISTS msg_request ON messages(sender,request_id) WHERE request_id IS NOT NULL")
             c.execute("CREATE TABLE IF NOT EXISTS drive_cleanup(id TEXT PRIMARY KEY,created INTEGER NOT NULL)")
+            c.executescript("""
+                CREATE TABLE IF NOT EXISTS profile_media(id INTEGER PRIMARY KEY AUTOINCREMENT,owner INTEGER NOT NULL REFERENCES users(id),
+                    kind TEXT NOT NULL CHECK(kind IN ('avatar','story')),caption TEXT NOT NULL,mime TEXT NOT NULL,data BLOB,drive_id TEXT,
+                    size INTEGER NOT NULL,digest TEXT NOT NULL,created INTEGER NOT NULL);
+                CREATE UNIQUE INDEX IF NOT EXISTS avatar_owner ON profile_media(owner) WHERE kind='avatar';
+                CREATE INDEX IF NOT EXISTS story_owner ON profile_media(kind,owner,created);
+                CREATE TABLE IF NOT EXISTS story_views(story INTEGER REFERENCES profile_media(id) ON DELETE CASCADE,viewer INTEGER REFERENCES users(id),viewed INTEGER NOT NULL,PRIMARY KEY(story,viewer));
+                CREATE TABLE IF NOT EXISTS deliveries(user INTEGER REFERENCES users(id),peer INTEGER REFERENCES users(id),last_id INTEGER NOT NULL,PRIMARY KEY(user,peer));
+                CREATE TABLE IF NOT EXISTS typing(user INTEGER REFERENCES users(id),peer INTEGER REFERENCES users(id),until INTEGER NOT NULL,PRIMARY KEY(user,peer));
+                CREATE TRIGGER IF NOT EXISTS media_delete_cleanup AFTER DELETE ON profile_media WHEN OLD.drive_id IS NOT NULL
+                    BEGIN INSERT OR IGNORE INTO drive_cleanup VALUES(OLD.drive_id,strftime('%s','now'));END;
+            """)
+            cols={r["name"] for r in c.execute("PRAGMA table_info(calls)")}
+            if "end_reason" not in cols:c.execute("ALTER TABLE calls ADD COLUMN end_reason TEXT NOT NULL DEFAULT ''")
+            if "accepted_at" not in cols:c.execute("ALTER TABLE calls ADD COLUMN accepted_at INTEGER NOT NULL DEFAULT 0")
             c.execute("""CREATE TRIGGER IF NOT EXISTS drive_cleanup_on_update AFTER UPDATE OF drive_id ON messages
                 WHEN OLD.drive_id IS NOT NULL AND NEW.drive_id IS NULL
                 BEGIN INSERT OR IGNORE INTO drive_cleanup VALUES(OLD.drive_id,strftime('%s','now')); END""")
@@ -157,7 +172,8 @@ class DriveStorage:
                 # Delete only application-generated orphan/deletion queue entries
                 # older than 10 minutes, never any file referenced by a message.
                 with self.conn() as c:
-                    rows=c.execute("SELECT id FROM drive_cleanup WHERE created<? AND NOT EXISTS(SELECT 1 FROM messages WHERE drive_id=drive_cleanup.id) LIMIT 20",(int(time.time())-600,)).fetchall()
+                    c.execute("DELETE FROM profile_media WHERE kind='story' AND created<=?",(int(time.time())-86400,))
+                    rows=c.execute("SELECT id FROM drive_cleanup WHERE created<? AND NOT EXISTS(SELECT 1 FROM messages WHERE drive_id=drive_cleanup.id) AND NOT EXISTS(SELECT 1 FROM profile_media WHERE drive_id=drive_cleanup.id) LIMIT 20",(int(time.time())-600,)).fetchall()
                 for row in rows:
                     fid=row["id"]
                     self.request("DELETE","https://www.googleapis.com/drive/v3/files/"+quote(fid,safe=""),params={"supportsAllDrives":"true"})

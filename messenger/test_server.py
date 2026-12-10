@@ -72,6 +72,32 @@ class MessengerTest(unittest.TestCase):
         self.assertTrue(any(x["ok"] for x in TCP.stats()["events"]))
         self.assertTrue(any(x["stor_bytes"]==len(raw) and x["retr_bytes"]==len(raw) and x["ok"] for x in FTP.events))
         self.assertEqual(self.a.get("/api/admin/network").status_code,403)
+        # Photo, status, mutual contact access, read receipt, typing and bulk authorization.
+        png=b"\x89PNG\r\n\x1a\n"+b"fixture"
+        resp=self.a.post("/api/avatar",data={"file":(io.BytesIO(png),"avatar.png")},headers=H)
+        self.assertEqual(resp.status_code,200,resp.get_json())
+        self.assertEqual(self.b.get("/api/avatar/"+str(self.aid)).data,png)
+        self.post(self.b,"contact",{"peer":self.aid})
+        resp=self.a.post("/api/stories",data={"caption":"Status foto","file":(io.BytesIO(png),"story.png")},headers=H)
+        self.assertEqual(resp.status_code,201,resp.get_json());sid=resp.json["id"]
+        self.assertEqual(self.b.get("/api/stories").json["stories"][0]["id"],sid)
+        self.assertEqual(self.c.get("/api/stories/"+str(sid)+"/media").status_code,404)
+        self.assertEqual(self.b.get("/api/stories/"+str(sid)+"/media").data,png)
+        self.post(self.b,"stories/"+str(sid)+"/view",{})
+        self.assertEqual(self.a.get("/api/stories/"+str(sid)+"/viewers").json["viewers"][0]["username"],"bima")
+        self.assertEqual(self.b.get("/api/stories/"+str(sid)+"/viewers").status_code,404)
+        self.post(self.a,"stories/"+str(sid)+"/delete",{})
+        self.assertEqual(self.b.get("/api/stories/"+str(sid)+"/media").status_code,404)
+        message=self.post(self.a,"messages",{"peer":self.bid,"text":"Receipt and search"})["message"]["id"]
+        self.post(self.b,"delivered",{"peer":self.aid,"id":message})
+        self.assertEqual(self.a.get("/api/messages?peer="+str(self.bid)+"&q=Receipt").json["messages"][0]["receipt"],"delivered")
+        self.post(self.b,"read",{"peer":self.aid,"id":message})
+        self.assertEqual(self.a.get("/api/messages?peer="+str(self.bid)+"&q=Receipt").json["messages"][0]["receipt"],"read")
+        self.post(self.b,"typing",{"peer":self.aid})
+        self.assertTrue(self.a.get("/api/messages?peer="+str(self.bid)).json["typing"])
+        self.assertEqual(self.b.post("/api/messages/bulk-delete",json={"peer":self.aid,"ids":[message],"everyone":True},headers=H).status_code,403)
+        self.post(self.a,"messages/bulk-delete",{"peer":self.bid,"ids":[message],"everyone":True})
+        self.assertEqual(self.b.get("/api/messages?peer="+str(self.aid)+"&q=Receipt").json["messages"],[])
         # Role migration, self dashboard, one-time owner claim and strict RBAC.
         os.environ["NETPRO_SETUP_TOKEN"]="test-only-setup-secret-long-enough-1234"
         self.assertEqual(self.a.get("/api/me").json["user"]["role"],"user")

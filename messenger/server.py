@@ -4,6 +4,7 @@ from pathlib import Path
 from collections import defaultdict, deque
 from .transport import TCPChat
 from .drive_storage import DriveStorage, DriveError
+from .features import install as install_features
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -80,7 +81,8 @@ def integer(x):
         return i
     except (ValueError,TypeError): raise ValueError("ID tidak valid")
 def public(row):
-    return dict(id=row["id"],username=row["username"],name=row["name"],bio=row["bio"],status=row["status"] if row["status_at"]>now()-86400 else "",status_at=row["status_at"],online=not row["suspended"] and row["seen"]>now()-20)
+    avatar=db().execute("SELECT id FROM profile_media WHERE owner=? AND kind='avatar'",(row["id"],)).fetchone()
+    return dict(avatar_version=avatar["id"] if avatar else None,id=row["id"],username=row["username"],name=row["name"],bio=row["bio"],status=row["status"] if row["status_at"]>now()-86400 else "",status_at=row["status_at"],online=not row["suspended"] and row["seen"]>now()-20)
 def user(i):
     row=db().execute("SELECT * FROM users WHERE id=?",(i,)).fetchone()
     if not row: raise ValueError("Pengguna tidak ditemukan")
@@ -235,15 +237,22 @@ def present(row):
         d["contact"]=dict(contact) if contact else None
     if row["sender"]==g.uid:
         read=db().execute("SELECT last_id FROM reads WHERE user=? AND peer=?",(row["recipient"],g.uid)).fetchone()
-        d["receipt"]="read" if read and read["last_id"]>=row["id"] else "sent"
+        delivery=db().execute("SELECT last_id FROM deliveries WHERE user=? AND peer=?",(row["recipient"],g.uid)).fetchone()
+        d["receipt"]="read" if read and read["last_id"]>=row["id"] else "delivered" if delivery and delivery["last_id"]>=row["id"] else "sent"
     return d
 @app.get("/api/messages")
 @auth
 def messages():
     peer=integer(request.args.get("peer"));user(peer)
+    before=request.args.get("before");cursor=integer(before) if before else 9223372036854775807
+    q=txt(request.args.get("q",""),120)
     rows=db().execute("""SELECT id,sender,recipient,text,kind,filename,mime,digest,reply,once,opened,deleted,created,file_size FROM messages
-     WHERE ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=messages.id) ORDER BY id DESC LIMIT 100""",(g.uid,peer,peer,g.uid,g.uid)).fetchall()
-    return jsonify(messages=[{**present(x),"size":x["file_size"] if not x["once"] and not x["deleted"] else None} for x in reversed(rows)])
+     WHERE ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) AND id<? AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=messages.id)
+     AND (?='' OR (once=0 AND deleted=0 AND (instr(lower(text),lower(?))>0 OR instr(lower(filename),lower(?))>0)))
+     ORDER BY id DESC LIMIT 101""",(g.uid,peer,peer,g.uid,cursor,g.uid,q,q,q)).fetchall()
+    typing=db().execute("SELECT 1 FROM typing WHERE user=? AND peer=? AND until>?",(peer,g.uid,now())).fetchone()
+    return jsonify(messages=[{**present(x),"size":x["file_size"] if not x["once"] and not x["deleted"] else None} for x in reversed(rows[:100])],
+        before=rows[99]["id"] if len(rows)>100 else None,typing=bool(typing))
 @app.post("/api/read")
 @auth
 def read():
@@ -293,7 +302,7 @@ def commit_tcp(m,data):
         if existing:return {"id":existing["id"]}
         if c.execute("SELECT COUNT(*) FROM users WHERE id IN (?,?) AND suspended=0",(m["sender"],m["recipient"])).fetchone()[0]!=2:
             return {"error":"Akun dinonaktifkan","status":403}
-        if m["size"] is not None and c.execute("SELECT COALESCE(SUM(file_size),0) FROM messages WHERE deleted=0 AND (data IS NOT NULL OR drive_id IS NOT NULL)").fetchone()[0]+m["size"]>QUOTA:
+        if m["size"] is not None and c.execute("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages WHERE deleted=0)+(SELECT COALESCE(SUM(size),0) FROM profile_media)").fetchone()[0]+m["size"]>QUOTA:
             return {"error":"Kuota file server tercapai","status":507}
         cur=c.execute("""INSERT INTO messages(sender,recipient,text,kind,filename,mime,digest,data,reply,once,created,drive_id,file_size,request_id)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(m["sender"],m["recipient"],m["text"],m["kind"],m["name"],m["mime"],m["digest"],data,m["reply"],m["once"],now(),m["drive_id"],m["size"],m["request_id"]))
@@ -413,7 +422,7 @@ def ice():
         servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
     return jsonify(iceServers=servers,turn=len(servers)>1)
 def expire_calls():
-    db().execute("UPDATE calls SET state='ended',updated=? WHERE (state='ringing' AND created<?) OR (state='accepted' AND updated<?)",(now(),now()-60,now()-7200));db().commit()
+    db().execute("UPDATE calls SET end_reason=CASE WHEN state='ringing' THEN 'missed' ELSE 'timeout' END,state='ended',updated=? WHERE (state='ringing' AND created<?) OR (state='accepted' AND updated<?)",(now(),now()-60,now()-7200));db().commit()
 def callrow(cid):
     row=db().execute("SELECT * FROM calls WHERE id=? AND (caller=? OR callee=?)",(cid,g.uid,g.uid)).fetchone()
     if not row: raise ValueError("Panggilan tidak tersedia")
@@ -436,7 +445,7 @@ def call():
         c.rollback();return fail("Akun dinonaktifkan",403)
     if c.execute("SELECT 1 FROM calls WHERE state IN ('ringing','accepted') AND (caller IN (?,?) OR callee IN (?,?))",(g.uid,peer,g.uid,peer)).fetchone():
         c.rollback();return fail("Salah satu pengguna sedang menelepon",409)
-    cid=secrets.token_hex(16);c.execute("INSERT INTO calls VALUES(?,?,?,?,?,?,?)",(cid,g.uid,peer,kind,"ringing",now(),now()));c.commit();return jsonify(call=dict(callrow(cid)))
+    cid=secrets.token_hex(16);c.execute("INSERT INTO calls(id,caller,callee,kind,state,created,updated) VALUES(?,?,?,?,?,?,?)",(cid,g.uid,peer,kind,"ringing",now(),now()));c.commit();return jsonify(call=dict(callrow(cid)))
 @app.post("/api/calls/<cid>")
 @auth
 def call_action(cid):
@@ -446,7 +455,8 @@ def call_action(cid):
         if action=="accept" and row["callee"]==g.uid and row["state"]=="ringing": state="accepted"
         elif action=="end" and row["state"] in ("ringing","accepted"): state="ended"
         else: c.rollback();return fail("Perubahan status panggilan tidak valid",409)
-        c.execute("UPDATE calls SET state=?,updated=? WHERE id=?",(state,now(),cid));c.commit();return jsonify(call=dict(callrow(cid)))
+        reason="" if state=="accepted" else ("declined" if row["state"]=="ringing" and row["callee"]==g.uid else "cancelled" if row["state"]=="ringing" else "ended")
+        c.execute("UPDATE calls SET state=?,updated=?,end_reason=?,accepted_at=CASE WHEN ?='accepted' THEN ? ELSE accepted_at END WHERE id=?",(state,now(),reason,state,now(),cid));c.commit();return jsonify(call=dict(callrow(cid)))
     except: c.rollback();raise
 @app.post("/api/signals/<cid>")
 @auth
@@ -507,7 +517,7 @@ def dashboard():
         "files":count("SELECT COUNT(*) FROM messages WHERE (sender=? OR recipient=?) AND (data IS NOT NULL OR drive_id IS NOT NULL) AND deleted=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=messages.id)",(uid,uid,uid)),
         "calls":count("SELECT COUNT(*) FROM calls WHERE caller=? OR callee=?",(uid,uid))
     }
-    recent=c.execute("""SELECT c.id,c.kind,c.state,c.created,u.username,u.name
+    recent=c.execute("""SELECT c.id,c.kind,c.state,c.created,c.end_reason,c.accepted_at,c.updated,u.username,u.name
         FROM calls c JOIN users u ON u.id=CASE WHEN c.caller=? THEN c.callee ELSE c.caller END
         WHERE c.caller=? OR c.callee=? ORDER BY c.created DESC LIMIT 12""",(uid,uid,uid)).fetchall()
     result={"user":self_info(user(uid)),"personal":personal,"recent_calls":[dict(x) for x in recent]}
@@ -522,7 +532,7 @@ def dashboard():
     if g.role=="superadmin":
         result["system"]={"messages":count("SELECT COUNT(*) FROM messages WHERE deleted=0"),
             "files":count("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL OR drive_id IS NOT NULL"),
-            "storage_bytes":count("SELECT COALESCE(SUM(file_size),0) FROM messages"),
+            "storage_bytes":count("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages)+(SELECT COALESCE(SUM(size),0) FROM profile_media)"),
             "quota_bytes":QUOTA,"ftp":FTP.ready,"tcp":TCP.stats()["online"],"drive":DRIVE.status(),
             "turn_configured":all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),
             "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
@@ -732,6 +742,8 @@ def storage_test():
     if not rate("storage-test:"+str(g.uid),2,300):return fail("Batas pengujian",429)
     DRIVE.verify_roundtrip(FTP)
     return jsonify(probe=DRIVE.probe)
+
+install_features(app,db,auth,user,active_peer,fail,body,txt,integer,rate,now,FTP,DRIVE,MAX,QUOTA)
 
 if __name__=="__main__":
     result=provision_accounts()
