@@ -15,3 +15,6 @@ Set Railway variables NETPRO_DRIVE_FOLDER_ID (the dedicated NETPRO folder), NETP
 
 ### Production storage verification
 When Drive is configured, startup runs a synthetic FTP/Drive upload, download, SHA-256 and deletion probe. It then migrates existing local message attachments (up to 500 per start) only after verified readback, preserving local bytes on failure. /health exposes non-secret storage_probe status. The probe writes no user content and deletes only its own newly uploaded object.
+
+### Messenger features
+Profile photos and 24-hour media/text updates (mutual contacts), status viewer lists, message search/pagination, delivered/read receipts, typing, contact book, multi-message deletion, browser recording, transfer progress and opt-in Web Push. Push uses persistent VAPID keys, provider allowlist, generic notifications and session-bound subscriptions. A real device/browser permission and supported push provider are required; browser automation does not prove delivery on a physical phone. Voice/video calling still uses WebRTC STUN unless TURN credentials are configured. Chat messages travel through actual internal TCP and the web client currently polls authenticated endpoints. No end-to-end encryption.

@@ -5,6 +5,7 @@ from collections import defaultdict, deque
 from .transport import TCPChat
 from .drive_storage import DriveStorage, DriveError
 from .features import install as install_features
+from .push_service import Push
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -182,7 +183,7 @@ def login():
 @app.post("/api/logout")
 @auth
 def logout():
-    db().execute("DELETE FROM sessions WHERE token=?",(token_hash(request.cookies["np_session"]),));db().commit()
+    db().execute("DELETE FROM push_subscriptions WHERE session=?",(token_hash(request.cookies["np_session"]),));db().execute("DELETE FROM sessions WHERE token=?",(token_hash(request.cookies["np_session"]),));db().commit()
     r=make_response(jsonify(ok=True));r.delete_cookie("np_session",path="/");return r
 @app.get("/api/me")
 @auth
@@ -365,6 +366,7 @@ def send():
         if not existing:return fail("TCP chat tidak tersedia",502)
         result={"id":existing["id"]}
     if "id" not in result:return fail(result.get("error","TCP gagal"),result.get("status",502))
+    PUSH.notify(peer,"message")
     return jsonify(message=present(get_message(result["id"]))),201
 SAFE_MIME={"audio/mpeg","audio/ogg","audio/wav","audio/webm","audio/mp4","video/mp4","video/webm","video/ogg","image/jpeg","image/png","image/gif","image/webp"}
 @app.get("/api/file/<int:mid>")
@@ -445,7 +447,7 @@ def call():
         c.rollback();return fail("Akun dinonaktifkan",403)
     if c.execute("SELECT 1 FROM calls WHERE state IN ('ringing','accepted') AND (caller IN (?,?) OR callee IN (?,?))",(g.uid,peer,g.uid,peer)).fetchone():
         c.rollback();return fail("Salah satu pengguna sedang menelepon",409)
-    cid=secrets.token_hex(16);c.execute("INSERT INTO calls(id,caller,callee,kind,state,created,updated) VALUES(?,?,?,?,?,?,?)",(cid,g.uid,peer,kind,"ringing",now(),now()));c.commit();return jsonify(call=dict(callrow(cid)))
+    cid=secrets.token_hex(16);c.execute("INSERT INTO calls(id,caller,callee,kind,state,created,updated) VALUES(?,?,?,?,?,?,?)",(cid,g.uid,peer,kind,"ringing",now(),now()));c.commit();PUSH.notify(peer,"call");return jsonify(call=dict(callrow(cid)))
 @app.post("/api/calls/<cid>")
 @auth
 def call_action(cid):
@@ -505,7 +507,7 @@ def setup_superadmin():
 @app.get("/api/dashboard")
 @auth
 def dashboard():
-    c=db();uid=g.uid
+    expire_calls();c=db();uid=g.uid
     def count(sql,args=()): return c.execute(sql,args).fetchone()[0]
     personal={
         "contacts":count("SELECT COUNT(*) FROM contacts WHERE owner=?",(uid,)),
@@ -744,6 +746,7 @@ def storage_test():
     return jsonify(probe=DRIVE.probe)
 
 install_features(app,db,auth,user,active_peer,fail,body,txt,integer,rate,now,FTP,DRIVE,MAX,QUOTA)
+PUSH=Push(app,conn,db,auth,body,fail,token_hash,now,DATA,rate)
 
 if __name__=="__main__":
     result=provision_accounts()

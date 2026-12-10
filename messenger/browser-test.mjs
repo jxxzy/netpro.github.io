@@ -18,8 +18,10 @@ try{
  await a.locator('#dashboard-title').getByText('Dashboard User',{exact:true}).waitFor();
  await a.locator('#dashboard-content').getByText('Aktivitas saya',{exact:true}).waitFor();
  await a.fill('#search','bimatest');await a.click('#search-form button');await a.locator('#results button').first().click();await a.click('#save-contact');
+ await a.click('#profile');await a.getByLabel('Foto profil').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jgZsAAAAASUVORK5CYII=','base64')});await a.getByRole('button',{name:'Unggah foto'}).click();await a.locator('#modal').waitFor({state:'hidden'});
  await a.fill('#text','Halo Bima 😀');await a.click('#send');
  await b.locator('#contacts button').first().click();await b.locator('#messages').getByText('Halo Bima 😀',{exact:true}).waitFor();
+ await b.click('#save-contact');await a.click('#stories');await a.getByLabel('Tulis status').fill('Update browser nyata');await a.getByRole('button',{name:'Publikasikan update'}).click();await a.locator('#modal-body').getByRole('button',{name:'Update browser nyata'}).waitFor();await a.click('#modal-close');await b.click('#stories');await b.getByRole('button',{name:'Update browser nyata'}).click();await b.locator('#modal-body').getByText('Update browser nyata',{exact:true}).waitFor();await b.click('#modal-close');
  await b.locator('.bubble').first().getByRole('button',{name:'Reply',exact:true}).click();await b.fill('#text','Balasan nyata');await b.click('#send');await a.locator('#messages').getByText('Balasan nyata',{exact:true}).waitFor();
  await b.locator('.bubble').first().getByRole('button',{name:'Reaction',exact:true}).click();await b.locator('#modal').getByRole('button',{name:'👍',exact:true}).click();await a.locator('#messages').getByText('👍',{exact:true}).waitFor();
  const raw=Buffer.from('real file via FTP');

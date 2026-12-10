@@ -72,6 +72,9 @@ class MessengerTest(unittest.TestCase):
         self.assertTrue(any(x["ok"] for x in TCP.stats()["events"]))
         self.assertTrue(any(x["stor_bytes"]==len(raw) and x["retr_bytes"]==len(raw) and x["ok"] for x in FTP.events))
         self.assertEqual(self.a.get("/api/admin/network").status_code,403)
+        self.assertEqual(self.a.get("/api/push/key").status_code,200)
+        self.assertEqual(self.a.post("/api/push/subscribe",json={"endpoint":"https://localhost/test","keys":{}},headers=H).status_code,400)
+        self.assertEqual(app.test_client().get("/api/push/key").status_code,401)
         # Photo, status, mutual contact access, read receipt, typing and bulk authorization.
         png=b"\x89PNG\r\n\x1a\n"+b"fixture"
         resp=self.a.post("/api/avatar",data={"file":(io.BytesIO(png),"avatar.png")},headers=H)
