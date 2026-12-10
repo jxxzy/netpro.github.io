@@ -35,6 +35,20 @@ try{
    if(kind==='video')for(const p of [a,b])await p.waitForFunction(()=>document.querySelector('#remote-video').srcObject?.getVideoTracks().length>0);
    await a.click('#hangup');await b.locator('#call-dialog').waitFor({state:'hidden',timeout:20000});
  }
+ await a.click('#group-tab');await a.click('#new-group');await a.getByLabel('Nama grup').fill('NetPro Study Browser');await a.getByLabel('BIMATEST (@bimatest)').check();await a.locator('#modal').getByRole('button',{name:'Buat grup',exact:true}).click();
+ await a.locator('#group-name').getByText('NetPro Study Browser',{exact:true}).waitFor();
+ await a.fill('#group-text','Pesan grup nyata');await a.click('#group-send');
+ await b.click('#group-tab');await b.locator('#groups button').filter({hasText:'NetPro Study Browser'}).click();
+ await b.locator('#group-messages').getByText('Pesan grup nyata',{exact:true}).waitFor();
+ await b.locator('#group-messages .bubble').first().getByRole('button',{name:'Reply',exact:true}).click();await b.fill('#group-text','Balasan grup');await b.click('#group-send');
+ await a.locator('#group-messages').getByText('Balasan grup',{exact:true}).waitFor();
+ await a.locator('#group-file').setInputFiles({name:'group.txt',mimeType:'text/plain',buffer:raw});await a.click('#group-send');
+ const groupFile=b.locator('#group-messages .bubble').filter({hasText:'group.txt'});await groupFile.getByText('group.txt',{exact:true}).waitFor();
+ const groupDownload=b.waitForEvent('download');await groupFile.getByRole('link',{name:'Unduh file'}).click();assert.deepEqual(await readFile(await (await groupDownload).path()),raw);
+ await b.click('#group-details');await b.locator('#modal-title').getByText('Info grup · NetPro Study Browser',{exact:true}).waitFor();
+ assert.equal(await b.locator('#modal').getByRole('button',{name:'Keluarkan anggota'}).count(),0);await b.click('#modal-close');
+ await a.click('#private-tab');await a.locator('#contacts button').first().click();await a.locator('#messages').getByText('Halo Bima 😀',{exact:true}).waitFor();assert.equal(await a.locator('#messages').getByText('Pesan grup nyata',{exact:true}).count(),0);
+ console.log('PASS group conversation, reply, FTP bytes, member permissions and DM isolation');
  await a.click('#dashboard');await a.locator('#dashboard-content').getByRole('button',{name:'Aktivasi Superadmin'}).click();
  await a.getByLabel('Kode setup Superadmin').fill('browser-test-only-owner-token-123456789');
  await a.locator('#modal').getByRole('button',{name:'Aktifkan Superadmin'}).click();

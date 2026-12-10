@@ -514,6 +514,7 @@ def dashboard():
     expire_calls();c=db();uid=g.uid
     def count(sql,args=()): return c.execute(sql,args).fetchone()[0]
     personal={
+        "groups":count("SELECT COUNT(*) FROM group_members WHERE uid=?",(uid,)),
         "contacts":count("SELECT COUNT(*) FROM contacts WHERE owner=?",(uid,)),
         "sent":count("SELECT COUNT(*) FROM messages WHERE sender=? AND deleted=0",(uid,)),
         "received":count("SELECT COUNT(*) FROM messages WHERE recipient=? AND deleted=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=messages.id)",(uid,uid)),
