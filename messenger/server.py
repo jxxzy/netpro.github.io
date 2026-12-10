@@ -80,8 +80,9 @@ def txt(x,n):
     return x.strip()
 def integer(x):
     try:
+        if type(x) is not int and (not isinstance(x,str) or not re.fullmatch(r"[0-9]{1,19}",x)):raise ValueError()
         i=int(x)
-        if i<=0: raise ValueError()
+        if not 0<i<=9223372036854775807: raise ValueError()
         return i
     except (ValueError,TypeError): raise ValueError("ID tidak valid")
 def public(row):
@@ -166,7 +167,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,turn_configured=all(bool(os.environ.get(k)) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -395,19 +396,27 @@ def file(mid):
 @app.post("/api/open/<int:mid>")
 @auth
 def open_once(mid):
-    c=db();c.execute("BEGIN IMMEDIATE")
+    # Remote IO happens before the short atomic claim; concurrent requests can
+    # fetch the bytes internally but only the winner can receive the response.
+    if not rate("open-once:"+str(g.uid),20,60):return fail("Batas membuka pesan",429)
+    c=db();m=get_message(mid)
+    def allowed(row):
+        return row["recipient"]==g.uid and row["once"] and not row["opened"] and not row["deleted"] and visible(row)
+    if not allowed(m):return fail("Pesan sekali lihat tidak tersedia",410)
+    data=None
+    if m["data"] is not None or m["drive_id"]:
+        try:data=FTP.roundtrip(attachment(m))
+        except Exception:return fail("FTP/Drive gagal",502)
+        if hashlib.sha256(data).hexdigest()!=m["digest"]:return fail("Integritas file gagal",502)
+    result={k:m[k] for k in ("kind","text","filename","mime","digest")}
+    if data is not None:result["base64"]=base64.b64encode(data).decode()
+    c.execute("BEGIN IMMEDIATE")
     try:
-        m=get_message(mid)
-        if m["recipient"]!=g.uid or not m["once"] or m["opened"] or m["deleted"] or not visible(m): c.rollback();return fail("Pesan sekali lihat tidak tersedia",410)
-        data=None
-        if m["data"] is not None or m["drive_id"]:
-            try: data=FTP.roundtrip(attachment(m))
-            except Exception: c.rollback();return fail("FTP gagal",502)
-            if hashlib.sha256(data).hexdigest()!=m["digest"]: c.rollback();return fail("Integritas file gagal",502)
-        result={k:m[k] for k in ("kind","text","filename","mime","digest")}
-        if data is not None: result["base64"]=base64.b64encode(data).decode()
-        c.execute("UPDATE messages SET opened=1,text='',data=NULL,drive_id=NULL,file_size=NULL,filename='',mime='',digest='' WHERE id=?",(mid,));c.commit()
-        return jsonify(result)
+        latest=get_message(mid)
+        if not allowed(latest) or user(g.uid)["suspended"] or latest["digest"]!=m["digest"] or latest["text"]!=m["text"]:
+            c.rollback();return fail("Pesan sekali lihat tidak tersedia",410)
+        c.execute("UPDATE messages SET opened=1,text='',data=NULL,drive_id=NULL,file_size=NULL,filename='',mime='',digest='' WHERE id=?",(mid,))
+        c.commit();return jsonify(result)
     except: c.rollback();raise
 @app.post("/api/delete/<int:mid>")
 @auth
@@ -426,7 +435,7 @@ def reaction(mid):
     m=get_message(mid);emoji=body().get("emoji","")
     if m["deleted"] or m["once"] or not visible(m): return fail("Pesan tidak tersedia",404)
     if emoji=="" : db().execute("DELETE FROM reactions WHERE message=? AND user=?",(mid,g.uid))
-    elif emoji in EMOJI: db().execute("INSERT INTO reactions VALUES(?,?,?) ON CONFLICT(message,user) DO UPDATE SET emoji=excluded.emoji",(mid,g.uid,emoji))
+    elif isinstance(emoji,str) and emoji in EMOJI: db().execute("INSERT INTO reactions VALUES(?,?,?) ON CONFLICT(message,user) DO UPDATE SET emoji=excluded.emoji",(mid,g.uid,emoji))
     else: raise ValueError("Reaction tidak valid")
     db().commit();return jsonify(ok=True)
 @app.get("/api/ice")
@@ -437,7 +446,24 @@ def ice():
         servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
     return jsonify(iceServers=servers,turn=len(servers)>1)
 def expire_calls():
-    db().execute("UPDATE calls SET end_reason=CASE WHEN state='ringing' THEN 'missed' ELSE 'timeout' END,state='ended',updated=? WHERE (state='ringing' AND created<?) OR (state='accepted' AND updated<?)",(now(),now()-60,now()-7200));db().commit()
+    c=db();t=now()
+    c.execute("""UPDATE calls SET end_reason=CASE WHEN state='ringing' THEN 'missed' ELSE 'timeout' END,state='ended',updated=?
+      WHERE (state='ringing' AND created<?) OR (state='accepted' AND
+      (accepted_at<? OR (accepted_at<? AND
+      (COALESCE((SELECT seen FROM call_presence WHERE cid=calls.id AND uid=calls.caller),accepted_at)<?
+      OR COALESCE((SELECT seen FROM call_presence WHERE cid=calls.id AND uid=calls.callee),accepted_at)<?))))""",(t,t-60,t-7200,t-180,t-180,t-180))
+    c.execute("DELETE FROM signals WHERE created<? AND call IN(SELECT id FROM calls WHERE state='ended')",(t-86400,))
+    c.execute("DELETE FROM call_presence WHERE cid IN(SELECT id FROM calls WHERE state='ended')")
+    c.commit()
+@app.post("/api/calls/<cid>/heartbeat")
+@auth
+def call_heartbeat(cid):
+    if not rate("call-heartbeat:"+str(g.uid),30,60):return fail("Batas heartbeat",429)
+    expire_calls();c=db();c.execute("BEGIN IMMEDIATE")
+    row=callrow(cid)
+    if row["state"]!="accepted":c.rollback();return fail("Panggilan tidak aktif",409)
+    c.execute("INSERT INTO call_presence VALUES(?,?,?) ON CONFLICT(cid,uid) DO UPDATE SET seen=excluded.seen",(cid,g.uid,now()))
+    c.commit();return jsonify(ok=True)
 def callrow(cid):
     row=db().execute("SELECT * FROM calls WHERE id=? AND (caller=? OR callee=?)",(cid,g.uid,g.uid)).fetchone()
     if not row: raise ValueError("Panggilan tidak tersedia")
@@ -476,15 +502,21 @@ def call_action(cid):
 @app.post("/api/signals/<cid>")
 @auth
 def signal(cid):
-    row=callrow(cid)
-    if row["state"] not in ("ringing","accepted"): return fail("Panggilan telah berakhir",409)
-    if not rate("signal:"+str(g.uid),250,60): return fail("Batas sinyal",429)
+    if not rate("signal:"+str(g.uid),250,60):return fail("Batas sinyal",429)
     x=body();typ=x.get("type");payload=x.get("payload")
-    if typ not in ("offer","answer","candidate") or not isinstance(payload,dict): raise ValueError("Sinyal tidak valid")
-    if (typ=="offer" and row["caller"]!=g.uid) or (typ=="answer" and row["callee"]!=g.uid): return fail("Sinyal tidak diizinkan",403)
+    if typ not in ("offer","answer","candidate") or not isinstance(payload,dict):raise ValueError("Sinyal tidak valid")
+    if typ in ("offer","answer") and (payload.get("type")!=typ or not isinstance(payload.get("sdp"),str)):raise ValueError("SDP tidak valid")
+    if typ=="candidate" and not isinstance(payload.get("candidate"),str):raise ValueError("ICE tidak valid")
     raw=json.dumps({"type":typ,"payload":payload})
-    if len(raw)>60000: raise ValueError("Sinyal terlalu besar")
-    db().execute("INSERT INTO signals(call,sender,payload,created) VALUES(?,?,?,?)",(cid,g.uid,raw,now()));db().commit();return jsonify(ok=True)
+    if len(raw)>60000:raise ValueError("Sinyal terlalu besar")
+    expire_calls();c=db();c.execute("BEGIN IMMEDIATE")
+    row=callrow(cid)
+    if row["state"] not in ("ringing","accepted"):c.rollback();return fail("Panggilan telah berakhir",409)
+    if (typ=="offer" and row["caller"]!=g.uid) or (typ=="answer" and (row["callee"]!=g.uid or row["state"]!="accepted")):
+        c.rollback();return fail("Sinyal tidak diizinkan",403)
+    if c.execute("SELECT COUNT(*) FROM signals WHERE call=? AND sender=?",(cid,g.uid)).fetchone()[0]>=1000:
+        c.rollback();return fail("Batas sinyal panggilan",429)
+    c.execute("INSERT INTO signals(call,sender,payload,created) VALUES(?,?,?,?)",(cid,g.uid,raw,now()));c.commit();return jsonify(ok=True)
 @app.get("/api/signals/<cid>")
 @auth
 def signals(cid):
@@ -599,7 +631,7 @@ def admin_action(target):
             c.execute("UPDATE users SET suspended=? WHERE id=?",(flag,target))
             if flag:
                 c.execute("DELETE FROM sessions WHERE user_id=?",(target,))
-                c.execute("UPDATE calls SET state='ended',updated=? WHERE (caller=? OR callee=?) AND state IN ('ringing','accepted')",(now(),target,target))
+                c.execute("UPDATE calls SET state='ended',end_reason='suspended',updated=? WHERE (caller=? OR callee=?) AND state IN ('ringing','accepted')",(now(),target,target))
             detail="Akun dinonaktifkan" if flag else "Akun diaktifkan"
         else:
             c.rollback();return fail("Tindakan tidak dikenal",400)
@@ -679,8 +711,8 @@ def network():
     if g.role!="superadmin":return fail("Akses superadmin diperlukan",403)
     c=db()
     return jsonify(tcp=TCP.stats(),ftp={"online":FTP.ready,"port":FTP.port,"events":list(FTP.events)},
-        drive=DRIVE.status(),legacy_files=c.execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL").fetchone()[0],
-        drive_files=c.execute("SELECT COUNT(*) FROM messages WHERE drive_id IS NOT NULL").fetchone()[0],
+        drive=DRIVE.status(),legacy_files=legacy_count(c),
+        drive_files=sum(c.execute("SELECT COUNT(*) FROM "+table+" WHERE drive_id IS NOT NULL").fetchone()[0] for table in ("messages","group_messages","profile_media")),
         pending_cleanup=c.execute("SELECT COUNT(*) FROM drive_cleanup").fetchone()[0],
         inventory=[dict(x) for x in c.execute("SELECT id,mime,file_size,created,CASE WHEN drive_id IS NULL THEN 'local' ELSE 'drive' END storage FROM messages WHERE (data IS NOT NULL OR drive_id IS NOT NULL) AND deleted=0 ORDER BY id DESC LIMIT 50")])
 
@@ -704,24 +736,30 @@ def storage_migrate():
         migrated=migrate_attachment()
         audit(g.uid,g.uid,"storage_migrate","Attachments migrated: "+str(migrated))
         db().commit()
-        remaining=db().execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0").fetchone()[0]
+        remaining=legacy_count(db())
         return jsonify(migrated=migrated,remaining=remaining)
     except Exception:return fail("Migrasi dihentikan; sumber lokal dipertahankan",503)
     finally:MIGRATION_LOCK.release()
 
+# Identifiers are fixed constants, never client input.
+MIGRATION_TABLES=(("messages","file_size","deleted=0"),("group_messages","file_size","deleted=0"),("profile_media","size","1=1"))
+def legacy_count(c):
+    return sum(c.execute("SELECT COUNT(*) FROM "+table+" WHERE data IS NOT NULL AND drive_id IS NULL AND "+predicate).fetchone()[0] for table,_,predicate in MIGRATION_TABLES)
 def migrate_attachment():
-    # Copy -> actual Drive readback -> conditional commit; source survives any failure.
-    with conn() as c:
-        m=c.execute("SELECT id,data,digest,file_size FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0 ORDER BY id LIMIT 1").fetchone()
-    if not m:return 0
-    raw=FTP.roundtrip(m["data"])
-    if hashlib.sha256(raw).hexdigest()!=m["digest"]:raise DriveError("Integritas sumber gagal")
-    fid=DRIVE.put(raw);DRIVE.get(fid,len(raw),m["digest"])
-    with conn() as c:
-        c.execute("BEGIN IMMEDIATE")
-        cur=c.execute("UPDATE messages SET drive_id=?,data=NULL,file_size=? WHERE id=? AND drive_id IS NULL AND data IS NOT NULL AND digest=? AND deleted=0",(fid,len(raw),m["id"],m["digest"]))
-        if cur.rowcount:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
-        return cur.rowcount
+    # Copy -> actual Drive readback -> conditional commit; preserve bytes on failure.
+    for table,sizecol,predicate in MIGRATION_TABLES:
+        with conn() as c:
+            m=c.execute("SELECT id,data,digest FROM "+table+" WHERE data IS NOT NULL AND drive_id IS NULL AND "+predicate+" ORDER BY id LIMIT 1").fetchone()
+        if not m:continue
+        raw=FTP.roundtrip(m["data"])
+        if hashlib.sha256(raw).hexdigest()!=m["digest"]:raise DriveError("Integritas sumber gagal")
+        fid=DRIVE.put(raw);DRIVE.get(fid,len(raw),m["digest"])
+        with conn() as c:
+            c.execute("BEGIN IMMEDIATE")
+            cur=c.execute("UPDATE "+table+" SET drive_id=?,data=NULL,"+sizecol+"=? WHERE id=? AND drive_id IS NULL AND data IS NOT NULL AND digest=? AND "+predicate,(fid,len(raw),m["id"],m["digest"]))
+            if cur.rowcount:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
+            return cur.rowcount
+    return 0
 
 MIGRATION_LOCK=threading.Lock()
 def storage_startup():
@@ -737,7 +775,7 @@ def storage_startup():
             for _ in range(500):
                 if not migrate_attachment():break
                 count+=1
-            with conn() as c:remaining=c.execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0").fetchone()[0]
+            with conn() as c:remaining=legacy_count(c)
             print("NETPRO legacy migration: migrated="+str(count)+" remaining="+str(remaining),flush=True)
         except Exception:
             print("NETPRO legacy migration: stopped safely; migrated="+str(count),flush=True)

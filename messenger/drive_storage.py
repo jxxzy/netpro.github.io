@@ -41,6 +41,8 @@ class DriveStorage:
             cols={r["name"] for r in c.execute("PRAGMA table_info(calls)")}
             if "end_reason" not in cols:c.execute("ALTER TABLE calls ADD COLUMN end_reason TEXT NOT NULL DEFAULT ''")
             if "accepted_at" not in cols:c.execute("ALTER TABLE calls ADD COLUMN accepted_at INTEGER NOT NULL DEFAULT 0")
+            c.execute("CREATE TABLE IF NOT EXISTS call_presence(cid TEXT REFERENCES calls(id),uid INTEGER REFERENCES users(id),seen INTEGER NOT NULL,PRIMARY KEY(cid,uid))")
+            c.execute("CREATE INDEX IF NOT EXISTS signals_call_order ON signals(call,id)")
             c.execute("""CREATE TRIGGER IF NOT EXISTS drive_cleanup_on_update AFTER UPDATE OF drive_id ON messages
                 WHEN OLD.drive_id IS NOT NULL AND NEW.drive_id IS NULL
                 BEGIN INSERT OR IGNORE INTO drive_cleanup VALUES(OLD.drive_id,strftime('%s','now')); END""")

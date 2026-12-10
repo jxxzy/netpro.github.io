@@ -58,11 +58,15 @@ class MessengerTest(unittest.TestCase):
         for kind in ("audio","video"):
             call=self.post(self.a,"calls",{"peer":self.bid,"kind":kind})["call"]["id"]
             self.post(self.b,"calls/"+call,{"action":"accept"})
+            self.post(self.a,"calls/"+call+"/heartbeat",{})
+            self.post(self.b,"calls/"+call+"/heartbeat",{})
+            self.assertEqual(self.c.post("/api/calls/"+call+"/heartbeat",json={},headers=H).status_code,400)
             self.post(self.a,"signals/"+call,{"type":"offer","payload":{"type":"offer","sdp":"test"}})
             self.assertEqual(self.b.get("/api/signals/"+call).json["signals"][0]["type"],"offer")
             self.assertEqual(self.c.get("/api/signals/"+call).status_code,400)
             self.post(self.b,"signals/"+call,{"type":"answer","payload":{"type":"answer","sdp":"test"}})
             self.post(self.a,"calls/"+call,{"action":"end"})
+            self.assertEqual(self.a.post("/api/calls/"+call+"/heartbeat",json={},headers=H).status_code,409)
         self.post(self.a,"logout",{})
         self.assertEqual(self.a.get("/api/me").status_code,401)
         self.post(self.a,"login",{"username":"alya","password":"test-password-123"})
@@ -107,6 +111,8 @@ class MessengerTest(unittest.TestCase):
         self.assertEqual(self.b.post("/api/messages/bulk-delete",json={"peer":self.aid,"ids":[message],"everyone":True},headers=H).status_code,403)
         self.post(self.a,"messages/bulk-delete",{"peer":self.bid,"ids":[message],"everyone":True})
         self.assertEqual(self.b.get("/api/messages?peer="+str(self.aid)+"&q=Receipt").json["messages"],[])
+        self.assertEqual(self.a.get("/api/messages?peer=99999999999999999999999").status_code,400)
+        self.assertEqual(self.a.post("/api/messages",json={"peer":True,"text":"Bad ID"},headers=H).status_code,400)
         # Shared account LMS state; no cross-account data, optimistic revisions.
         self.assertEqual(app.test_client().get("/api/lms/state").status_code,401)
         self.assertEqual(self.post(self.a,"lms/state",{"uid":self.aid,"key":"netpro.done","value":[0,2],"revision":0})["revision"],1)
@@ -145,6 +151,15 @@ class MessengerTest(unittest.TestCase):
         self.assertEqual(self.b.post("/api/"+prefix+"/manage",json={"action":"remove","uid":self.aid},headers=H).status_code,403)
         self.post(self.a,prefix+"/delete",{"ids":[file_mid],"everyone":True})
         self.assertEqual(self.b.get("/api/"+prefix+"/file/"+str(file_mid)).status_code,404)
+        # All three attachment types are counted, not just DM.
+        from messenger.server import conn,legacy_count,migrate_attachment,DRIVE
+        from unittest.mock import patch
+        with conn() as c:initial=legacy_count(c)
+        self.assertGreater(initial,0)
+        with patch.object(DRIVE,"put",side_effect=RuntimeError("test outage")):
+            with self.assertRaises(RuntimeError):migrate_attachment()
+        with conn() as c:self.assertEqual(legacy_count(c),initial)
+
         from unittest.mock import patch,Mock
         self.assertEqual(app.test_client().get("/api/ai/status").status_code,401)
         with patch.dict(os.environ,{"NETPRO_NVIDIA_API_KEY":""}):
