@@ -299,8 +299,10 @@ def commit_tcp(m,data):
     # The receiver of the actual TCP frame owns the DB write and permission check.
     with conn() as c:
         c.execute("BEGIN IMMEDIATE")
-        existing=c.execute("SELECT id FROM messages WHERE sender=? AND request_id=?",(m["sender"],m["request_id"])).fetchone()
-        if existing:return {"id":existing["id"]}
+        existing=c.execute("SELECT id,recipient FROM messages WHERE sender=? AND request_id=?",(m["sender"],m["request_id"])).fetchone()
+        if existing:
+            if existing["recipient"]!=m["recipient"]:return {"error":"Request ID konflik","status":409}
+            return {"id":existing["id"]}
         if c.execute("SELECT COUNT(*) FROM users WHERE id IN (?,?) AND suspended=0",(m["sender"],m["recipient"])).fetchone()[0]!=2:
             return {"error":"Akun dinonaktifkan","status":403}
         if m["size"] is not None and c.execute("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages WHERE deleted=0)+(SELECT COALESCE(SUM(size),0) FROM profile_media)").fetchone()[0]+m["size"]>QUOTA:
@@ -685,24 +687,15 @@ def storage_migrate():
     if g.role!="superadmin":return fail("Akses superadmin diperlukan",403)
     if body().get("confirm") is not True:return fail("Konfirmasi diperlukan")
     if not rate("storage-migrate:"+str(g.uid),5,60):return fail("Batas migrasi",429)
-    # One attachment per request, no DB write lock during external transfer.
-    m=db().execute("SELECT id,data,digest,file_size FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0 ORDER BY id LIMIT 1").fetchone()
-    if not m:return jsonify(migrated=0,remaining=0)
+    if not MIGRATION_LOCK.acquire(False):return fail("Migrasi sedang berlangsung",409)
     try:
-        raw=FTP.roundtrip(m["data"])
-        if hashlib.sha256(raw).hexdigest()!=m["digest"]:return fail("Integritas sumber gagal",502)
-        fid=DRIVE.put(raw)
-        DRIVE.get(fid,len(raw),m["digest"])
+        migrated=migrate_attachment()
+        audit(g.uid,g.uid,"storage_migrate","Attachments migrated: "+str(migrated))
+        db().commit()
+        remaining=db().execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0").fetchone()[0]
+        return jsonify(migrated=migrated,remaining=remaining)
     except Exception:return fail("Migrasi dihentikan; sumber lokal dipertahankan",503)
-    c=db();c.execute("BEGIN IMMEDIATE")
-    if user(g.uid)["role"]!="superadmin" or user(g.uid)["suspended"]:
-        c.rollback();return fail("Akses ditolak",403)
-    cur=c.execute("UPDATE messages SET drive_id=?,data=NULL,file_size=? WHERE id=? AND drive_id IS NULL AND data IS NOT NULL AND digest=? AND deleted=0",(fid,len(raw),m["id"],m["digest"]))
-    if cur.rowcount:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
-    audit(g.uid,g.uid,"storage_migrate","Attachment migrated: "+str(m["id"]) if cur.rowcount else "Attachment changed; migration skipped")
-    c.commit()
-    return jsonify(migrated=cur.rowcount,remaining=c.execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL").fetchone()[0])
-
+    finally:MIGRATION_LOCK.release()
 
 def migrate_attachment():
     # Copy -> actual Drive readback -> conditional commit; source survives any failure.

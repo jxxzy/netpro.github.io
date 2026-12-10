@@ -66,6 +66,12 @@ class MessengerTest(unittest.TestCase):
         self.post(self.a,"logout",{})
         self.assertEqual(self.a.get("/api/me").status_code,401)
         self.post(self.a,"login",{"username":"alya","password":"test-password-123"})
+        # Idempotent send; retries must not create duplicate messages.
+        rid="a"*32
+        first=self.post(self.a,"messages",{"peer":self.bid,"text":"Retry safe","request_id":rid})["message"]["id"]
+        second=self.post(self.a,"messages",{"peer":self.bid,"text":"Retry safe","request_id":rid})["message"]["id"]
+        self.assertEqual(first,second)
+        self.assertEqual(self.a.post("/api/messages",json={"peer":self.cid,"text":"Conflict","request_id":rid},headers=H).status_code,409)
         # Real framed TCP and file transport instrumentation; no public raw ports.
         from messenger.server import TCP
         self.assertGreater(len(TCP.stats()["events"]),0)
