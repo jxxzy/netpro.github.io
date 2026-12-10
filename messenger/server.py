@@ -48,7 +48,10 @@ def close(_):
 def now(): return int(time.time())
 def token_hash(t): return hashlib.sha256(t.encode()).hexdigest()
 def fail(msg,code=400): return jsonify(error=msg),code
-def body(): return request.get_json(silent=True) or {}
+def body():
+    x=request.get_json(silent=True)
+    if not isinstance(x,dict): raise ValueError("JSON tidak valid")
+    return x
 def txt(x,n):
     if not isinstance(x,str) or len(x)>n: raise ValueError("Input tidak valid")
     return x.strip()
@@ -377,7 +380,7 @@ def signal(cid):
     if not rate("signal:"+str(g.uid),250,60): return fail("Batas sinyal",429)
     x=body();typ=x.get("type");payload=x.get("payload")
     if typ not in ("offer","answer","candidate") or not isinstance(payload,dict): raise ValueError("Sinyal tidak valid")
-    if typ=="offer" and row["caller"]!=g.uid or typ=="answer" and row["callee"]!=g.uid: return fail("Sinyal tidak diizinkan",403)
+    if (typ=="offer" and row["caller"]!=g.uid) or (typ=="answer" and row["callee"]!=g.uid): return fail("Sinyal tidak diizinkan",403)
     raw=json.dumps({"type":typ,"payload":payload})
     if len(raw)>60000: raise ValueError("Sinyal terlalu besar")
     db().execute("INSERT INTO signals(call,sender,payload,created) VALUES(?,?,?,?)",(cid,g.uid,raw,now()));db().commit();return jsonify(ok=True)
