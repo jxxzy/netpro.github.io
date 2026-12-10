@@ -34,3 +34,6 @@ Module 1, 2, 7, routing and pra-UTS use provided lecturer materials; other topic
 
 ## New FTP Chat Lab
 [Open FTP Chat Lab](https://jxxzy.github.io/netpro.github.io/ftp-chat/) — lecturer's 10-slide topic, two browser clients, actual file bytes and SHA-256, persistent catalogue, diagnostics, quiz, journal and optional native TCP/FTP gateway. See [gateway setup](ftp-chat/README.md). Browser mode is a simulation; native mode requires the provided lecturer ZIP.
+
+## NetPro Messenger — aplikasi nyata
+[NetPro Messenger](https://netpro-messenger-production.up.railway.app/) is a separate authenticated multi-user web service backed by SQLite, private FTP and WebRTC. GitHub Pages links to the service. See [implementation and deployment notes](messenger/README.md). The FTP teaching simulator remains optional and is not the submitted real chat application.

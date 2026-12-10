@@ -1,5 +1,10 @@
 # Changelog
 
+## NetPro Messenger
+- Implement real multi-user registration, contacts, private messages, status, profile, media file sharing, reply, reaction, emoji, deletion and view-once.
+- Use real passive FTP inside the server and WebRTC signalling for calls.
+- Connect the Academy website to a dedicated Railway HTTPS service with persistent data.
+
 ## FTP Chat Lab (10 December 2026)
 - Add lecturer's ten-slide FTP learning supplement without renumbering the semester.
 - Two-client browser chat, real file bytes, SHA-256, duplicate names, persistence, firewall diagnosis, quiz and journal.

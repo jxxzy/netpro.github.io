@@ -20,3 +20,7 @@ jobs:
       - run: pip install -r messenger/requirements.txt
       - run: python -m unittest messenger.test_server -v
       - run: node --check messenger/app.js
+
+      - run: npm install --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: node messenger/browser-test.mjs
