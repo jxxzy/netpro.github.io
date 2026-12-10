@@ -83,6 +83,21 @@ class MessengerTest(unittest.TestCase):
         self.assertIn("system",self.a.get("/api/dashboard").json)
         self.assertTrue(self.a.get("/api/admin/network").json["tcp"]["online"])
         self.assertEqual(self.a.post("/api/admin/storage/verify",json={},headers=H).status_code,503)
+        from unittest.mock import patch, Mock
+        from messenger.server import DRIVE
+        from messenger.drive_storage import DriveError
+        self.assertEqual(DRIVE.status()["reason"],"not_configured")
+        folder=Mock();folder.json.return_value={"mimeType":"application/vnd.google-apps.folder","capabilities":{"canAddChildren":True}}
+        permissions=Mock();permissions.json.return_value={"permissions":[{"type":"anyone","role":"writer"}]}
+        with patch.object(DRIVE,"request",side_effect=[folder,permissions]):
+            with self.assertRaises(DriveError):DRIVE.validate_folder(force=True)
+        self.assertEqual(DRIVE.status()["reason"],"folder_not_private")
+        permissions.json.return_value={"permissions":[{"type":"user","role":"owner"}]}
+        with patch.object(DRIVE,"request",side_effect=[folder,permissions]):
+            DRIVE.validate_folder(force=True)
+        self.assertEqual(DRIVE.status()["reason"],"verified")
+        DRIVE.verified=False;DRIVE.reason="not_configured"
+
         self.post(self.a,"admin/users/"+str(self.bid),{"action":"grant_admin"})
         self.assertEqual(self.b.get("/api/me").json["user"]["role"],"admin")
         self.assertIn("moderation",self.b.get("/api/dashboard").json)

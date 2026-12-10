@@ -3,7 +3,10 @@ import hashlib, json, os, threading, time, uuid
 from urllib.parse import quote
 import requests
 
-class DriveError(RuntimeError):pass
+class DriveError(RuntimeError):
+    def __init__(self,message,code="drive_error"):
+        super().__init__(message);self.code=code
+
 class DriveStorage:
     def __init__(self,conn):
         self.conn=conn;self.lock=threading.RLock();self.token=None;self.exp=0;self.checked=0
@@ -12,7 +15,7 @@ class DriveStorage:
         self.secret=os.environ.get("NETPRO_DRIVE_CLIENT_SECRET","")
         self.refresh=os.environ.get("NETPRO_DRIVE_REFRESH_TOKEN","")
         self.configured=bool(self.folder and self.client and self.secret and self.refresh)
-        self.verified=False
+        self.verified=False;self.reason="checking" if self.configured else "not_configured";self.last_report=None
         with conn() as c:
             cols={r["name"] for r in c.execute("PRAGMA table_info(messages)")}
             if "drive_id" not in cols:c.execute("ALTER TABLE messages ADD COLUMN drive_id TEXT")
@@ -26,31 +29,61 @@ class DriveStorage:
                 BEGIN INSERT OR IGNORE INTO drive_cleanup VALUES(OLD.drive_id,strftime('%s','now')); END""")
         if self.configured:threading.Thread(target=self.worker,daemon=True).start()
     def access(self):
-        if not self.configured:raise DriveError("OAuth Google Drive belum dikonfigurasi")
+        if not self.configured:raise DriveError("OAuth Google Drive belum dikonfigurasi","not_configured")
         with self.lock:
             if self.token and self.exp>time.time()+60:return self.token
             try:
                 res=requests.post("https://oauth2.googleapis.com/token",data={"client_id":self.client,"client_secret":self.secret,"refresh_token":self.refresh,"grant_type":"refresh_token"},timeout=15,allow_redirects=False)
-                if res.status_code!=200:raise DriveError("OAuth Google Drive gagal")
+                if res.status_code!=200:
+                    try:kind=res.json().get("error")
+                    except ValueError:kind=None
+                    safe=kind if kind in ("invalid_grant","invalid_client","unauthorized_client","invalid_scope","access_denied") else "http_"+str(res.status_code)
+                    raise DriveError("OAuth Google Drive gagal: "+safe,"oauth_"+safe)
                 j=res.json();self.token=j["access_token"];self.exp=time.time()+int(j.get("expires_in",3600));return self.token
-            except (requests.RequestException,ValueError,KeyError):raise DriveError("OAuth Google Drive tidak tersedia") from None
+            except (requests.RequestException,ValueError,KeyError):raise DriveError("OAuth Google Drive tidak tersedia","oauth_unavailable") from None
     def request(self,method,path,**kw):
         headers=kw.pop("headers",{});headers["Authorization"]="Bearer "+self.access()
         try:r=requests.request(method,path,headers=headers,timeout=(10,40),allow_redirects=False,**kw)
-        except requests.RequestException:raise DriveError("Koneksi Google Drive gagal") from None
+        except requests.RequestException:raise DriveError("Koneksi Google Drive gagal","network_error") from None
         if r.status_code==401:
             with self.lock:self.token=None;self.exp=0
         if not 200<=r.status_code<300:
             if method=="DELETE" and r.status_code==404:return r
-            raise DriveError("Google Drive HTTP "+str(r.status_code))
+            # Never log Google's raw response, URL, account details or OAuth credentials.
+            kind=None
+            try:
+                error=r.json().get("error",{})
+                values=[x.get("reason") for x in error.get("errors",[]) if isinstance(x,dict)]
+                values.extend(x.get("reason") for x in error.get("details",[]) if isinstance(x,dict))
+                allowed={"accessNotConfigured","SERVICE_DISABLED","insufficientPermissions","insufficientFilePermissions","notFound","forbidden","rateLimitExceeded","userRateLimitExceeded","storageQuotaExceeded","ACCESS_TOKEN_SCOPE_INSUFFICIENT","PERMISSION_DENIED"}
+                kind=next((v for v in values if v in allowed),None)
+            except (ValueError,AttributeError,TypeError):pass
+            stage="permissions" if path.endswith("/permissions") else "folder" if path.endswith("/"+quote(self.folder,safe="")) else "object"
+            code=stage+"_http_"+str(r.status_code)+("_"+kind if kind else "")
+            raise DriveError("Google Drive: "+code,code)
         return r
+    def report(self,reason):
+        self.reason=reason
+        if self.last_report!=reason:
+            self.last_report=reason
+            print("NETPRO drive verification: "+reason,flush=True)
     def validate_folder(self,force=False):
+        with self.lock:
+            try:
+                self._validate_folder(force)
+                self.report("verified")
+            except DriveError as exc:
+                self.verified=False;self.report(exc.code);raise
+            except Exception:
+                self.verified=False;self.report("unexpected_response")
+                raise DriveError("Respons verifikasi Google Drive tidak valid","unexpected_response") from None
+    def _validate_folder(self,force=False):
         with self.lock:
             if not force and self.verified and time.monotonic()-self.checked<30:return
             self.verified=False
             endpoint="https://www.googleapis.com/drive/v3/files/"+quote(self.folder,safe="")
             info=self.request("GET",endpoint,params={"fields":"id,mimeType,trashed,capabilities(canAddChildren)","supportsAllDrives":"true"}).json()
-            if info.get("mimeType")!="application/vnd.google-apps.folder" or info.get("trashed") or not info.get("capabilities",{}).get("canAddChildren"):raise DriveError("Folder Drive tidak dapat ditulis")
+            if info.get("mimeType")!="application/vnd.google-apps.folder" or info.get("trashed") or not info.get("capabilities",{}).get("canAddChildren"):raise DriveError("Folder Drive tidak dapat ditulis","folder_not_writable")
             token=None;owner=False
             for _ in range(100):
                 args={"fields":"nextPageToken,permissions(type,role,deleted)","supportsAllDrives":"true","pageSize":100}
@@ -58,14 +91,14 @@ class DriveStorage:
                 j=self.request("GET",endpoint+"/permissions",params=args).json()
                 for perm in j.get("permissions",[]):
                     if perm.get("deleted"):continue
-                    if perm.get("type")!="user" or perm.get("role")!="owner":raise DriveError("Folder harus Restricted dan hanya memiliki izin pemilik")
+                    if perm.get("type")!="user" or perm.get("role")!="owner":raise DriveError("Folder harus Restricted dan hanya memiliki izin pemilik","folder_not_private")
                     owner=True
                 token=j.get("nextPageToken")
                 if not token:break
-            if token or not owner:raise DriveError("Privasi folder tidak terverifikasi")
+            if token or not owner:raise DriveError("Privasi folder tidak terverifikasi","folder_privacy_unverified")
             self.verified=True;self.checked=time.monotonic()
     def put(self,raw):
-        self.validate_folder()
+        self.validate_folder(force=True)
         # Use opaque names; never publish any public permission or direct Drive URL.
         boundary="netpro_"+uuid.uuid4().hex
         meta=json.dumps({"name":uuid.uuid4().hex+".bin","parents":[self.folder],"mimeType":"application/octet-stream","appProperties":{"netpro":"attachment"}},separators=(",",":")).encode()
@@ -102,7 +135,10 @@ class DriveStorage:
                     fid=row["id"]
                     self.request("DELETE","https://www.googleapis.com/drive/v3/files/"+quote(fid,safe=""),params={"supportsAllDrives":"true"})
                     with self.conn() as c:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
-            except Exception:self.verified=False
+            except DriveError:
+                pass # Validation records its own failure; cleanup failure is not a folder failure.
+            except Exception:
+                print("NETPRO drive maintenance: unexpected_error",flush=True)
             time.sleep(60)
     def status(self):
-        return {"configured":self.configured,"verified":self.verified,"mode":"google_drive" if self.configured and self.verified else "drive_blocked" if self.configured else "local_legacy"}
+        return {"configured":self.configured,"verified":self.verified,"reason":self.reason,"mode":"google_drive" if self.configured and self.verified else "drive_blocked" if self.configured else "local_legacy"}
