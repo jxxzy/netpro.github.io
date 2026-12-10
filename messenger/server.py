@@ -1,0 +1,392 @@
+"""NetPro Messenger: authenticated HTTP, SQLite, real loopback FTP and WebRTC signalling."""
+import base64, ftplib, hashlib, io, json, os, re, secrets, sqlite3, threading, time, tempfile
+from pathlib import Path
+from collections import defaultdict, deque
+from functools import wraps
+from flask import Flask, request, jsonify, g, send_file, abort, make_response
+from werkzeug.security import generate_password_hash, check_password_hash
+from pyftpdlib.authorizers import DummyAuthorizer
+from pyftpdlib.handlers import FTPHandler
+from pyftpdlib.servers import FTPServer
+
+ROOT=Path(__file__).resolve().parent
+DATA=Path(os.environ.get("DATA_DIR",str(ROOT/"data")))
+DATA.mkdir(parents=True,exist_ok=True)
+DB=DATA/"chat.sqlite3"
+MAX=10*1024*1024
+QUOTA=250*1024*1024
+app=Flask(__name__,static_folder=None)
+app.config["MAX_CONTENT_LENGTH"]=MAX+1024*1024
+app.config["JSON_SORT_KEYS"]=False
+SECURE=os.environ.get("COOKIE_SECURE","1")!="0"
+SCHEMA="""
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL, name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', status_at INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS contacts(owner INTEGER REFERENCES users(id),peer INTEGER REFERENCES users(id),PRIMARY KEY(owner,peer));
+CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,sender INTEGER NOT NULL REFERENCES users(id),recipient INTEGER NOT NULL REFERENCES users(id),text TEXT NOT NULL DEFAULT '',kind TEXT NOT NULL DEFAULT 'text',filename TEXT NOT NULL DEFAULT '',mime TEXT NOT NULL DEFAULT '',digest TEXT NOT NULL DEFAULT '',data BLOB,reply INTEGER REFERENCES messages(id),once INTEGER NOT NULL DEFAULT 0,opened INTEGER NOT NULL DEFAULT 0,deleted INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS messages_pair ON messages(sender,recipient,id);
+CREATE TABLE IF NOT EXISTS reactions(message INTEGER REFERENCES messages(id),user INTEGER REFERENCES users(id),emoji TEXT NOT NULL,PRIMARY KEY(message,user));
+CREATE TABLE IF NOT EXISTS hidden(user INTEGER REFERENCES users(id),message INTEGER REFERENCES messages(id),PRIMARY KEY(user,message));
+CREATE TABLE IF NOT EXISTS reads(user INTEGER REFERENCES users(id),peer INTEGER REFERENCES users(id),last_id INTEGER NOT NULL,PRIMARY KEY(user,peer));
+CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,caller INTEGER REFERENCES users(id),callee INTEGER REFERENCES users(id),kind TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS signals(id INTEGER PRIMARY KEY AUTOINCREMENT,call TEXT REFERENCES calls(id),sender INTEGER REFERENCES users(id),payload TEXT NOT NULL,created INTEGER NOT NULL);
+"""
+def conn():
+    c=sqlite3.connect(DB,timeout=15)
+    c.row_factory=sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")
+    c.execute("PRAGMA busy_timeout=15000")
+    return c
+with conn() as c: c.executescript(SCHEMA)
+def db():
+    if "db" not in g: g.db=conn()
+    return g.db
+@app.teardown_appcontext
+def close(_):
+    if "db" in g: g.db.close()
+def now(): return int(time.time())
+def token_hash(t): return hashlib.sha256(t.encode()).hexdigest()
+def fail(msg,code=400): return jsonify(error=msg),code
+def body(): return request.get_json(silent=True) or {}
+def txt(x,n):
+    if not isinstance(x,str) or len(x)>n: raise ValueError("Input tidak valid")
+    return x.strip()
+def integer(x):
+    try:
+        i=int(x)
+        if i<=0: raise ValueError()
+        return i
+    except (ValueError,TypeError): raise ValueError("ID tidak valid")
+def public(row):
+    return dict(id=row["id"],username=row["username"],name=row["name"],bio=row["bio"],status=row["status"] if row["status_at"]>now()-86400 else "",status_at=row["status_at"],online=row["seen"]>now()-20)
+def user(i):
+    row=db().execute("SELECT * FROM users WHERE id=?",(i,)).fetchone()
+    if not row: raise ValueError("Pengguna tidak ditemukan")
+    return row
+def auth(fn):
+    @wraps(fn)
+    def wrap(*a,**kw):
+        t=request.cookies.get("np_session","")
+        if not t or len(t)>100: return fail("Login diperlukan",401)
+        row=db().execute("SELECT user_id FROM sessions WHERE token=? AND expires>?",(token_hash(t),now())).fetchone()
+        if not row: return fail("Sesi berakhir",401)
+        g.uid=row["user_id"]
+        db().execute("UPDATE users SET seen=? WHERE id=? AND seen<?",(now(),g.uid,now()-8))
+        db().commit()
+        return fn(*a,**kw)
+    return wrap
+@app.errorhandler(ValueError)
+def bad(e): return fail(str(e))
+@app.errorhandler(413)
+def large(_): return fail("File terlalu besar (maksimum 10 MiB)",413)
+@app.errorhandler(404)
+def missing(_): return fail("Tidak ditemukan",404)
+@app.errorhandler(500)
+def internal(_): return fail("Terjadi kesalahan server",500)
+@app.before_request
+def protect():
+    if request.path.startswith("/api/") and request.method not in ("GET","HEAD","OPTIONS"):
+        if request.headers.get("X-NetPro")!="1": return fail("Request tidak diizinkan",403)
+        origin=request.headers.get("Origin")
+        # Railway terminates HTTPS at its proxy; compare exact host, not a supplied forwarded host.
+        if origin and origin not in ("https://"+request.host,"http://"+request.host):
+            return fail("Origin tidak diizinkan",403)
+@app.after_request
+def headers(res):
+    res.headers["X-Content-Type-Options"]="nosniff"
+    res.headers["Referrer-Policy"]="no-referrer"
+    res.headers["X-Frame-Options"]="DENY"
+    res.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    if request.path.startswith("/api/"): res.headers["Cache-Control"]="no-store"
+    return res
+RATES=defaultdict(deque)
+RL=threading.Lock()
+def rate(key,limit,window):
+    with RL:
+        t=time.monotonic()
+        if len(RATES)>10000:
+            for k in list(RATES):
+                if not RATES[k] or RATES[k][-1]<t-3600: RATES.pop(k,None)
+            if len(RATES)>10000 and key not in RATES: return False
+        q=RATES[key]
+        while q and q[0]<t-window: q.popleft()
+        if len(q)>=limit: return False
+        q.append(t);return True
+def login_response(i):
+    t=secrets.token_urlsafe(32)
+    db().execute("DELETE FROM sessions WHERE expires<=?",(now(),))
+    db().execute("INSERT INTO sessions VALUES(?,?,?)",(token_hash(t),i,now()+7*86400));db().commit()
+    r=make_response(jsonify(user=public(user(i))))
+    r.set_cookie("np_session",t,max_age=7*86400,secure=SECURE,httponly=True,samesite="Strict",path="/")
+    return r
+@app.get("/")
+def home(): return send_file(ROOT/"index.html")
+@app.get("/app.js")
+def js(): return send_file(ROOT/"app.js",mimetype="text/javascript")
+@app.get("/style.css")
+def css(): return send_file(ROOT/"style.css",mimetype="text/css")
+@app.get("/health")
+def health():
+    with conn() as c: c.execute("SELECT 1").fetchone()
+    return jsonify(ok=True,storage=str(DATA.name),ftp=FTP.ready,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+@app.post("/api/register")
+def register():
+    if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
+    x=body();u=txt(x.get("username"),24).lower();n=txt(x.get("name"),60);p=x.get("password")
+    if not re.fullmatch(r"[a-z0-9_]{3,24}",u) or not n or not isinstance(p,str) or not 8<=len(p)<=128:
+        return fail("Username 3–24 huruf/angka/underscore, nama wajib, password 8–128 karakter")
+    try:
+        c=db().execute("INSERT INTO users(username,password,name,seen) VALUES(?,?,?,?)",(u,generate_password_hash(p),n,now()));db().commit()
+    except sqlite3.IntegrityError: return fail("Username sudah digunakan",409)
+    return login_response(c.lastrowid)
+@app.post("/api/login")
+def login():
+    x=body();u=txt(x.get("username"),24).lower();p=x.get("password")
+    if not rate("login:"+u+":"+str(request.remote_addr),12,300): return fail("Terlalu banyak percobaan",429)
+    row=db().execute("SELECT * FROM users WHERE username=?",(u,)).fetchone()
+    if not row or not isinstance(p,str) or len(p)>128 or not check_password_hash(row["password"],p): return fail("Username atau password salah",401)
+    return login_response(row["id"])
+@app.post("/api/logout")
+@auth
+def logout():
+    db().execute("DELETE FROM sessions WHERE token=?",(token_hash(request.cookies["np_session"]),));db().commit()
+    r=make_response(jsonify(ok=True));r.delete_cookie("np_session",path="/");return r
+@app.get("/api/me")
+@auth
+def me(): return jsonify(user=public(user(g.uid)))
+@app.post("/api/profile")
+@auth
+def profile():
+    x=body();name=txt(x.get("name"),60);bio=txt(x.get("bio",""),200)
+    if not name: raise ValueError("Nama wajib")
+    db().execute("UPDATE users SET name=?,bio=? WHERE id=?",(name,bio,g.uid));db().commit();return jsonify(user=public(user(g.uid)))
+@app.post("/api/status")
+@auth
+def status():
+    s=txt(body().get("status",""),500)
+    db().execute("UPDATE users SET status=?,status_at=? WHERE id=?",(s,now(),g.uid));db().commit();return jsonify(ok=True)
+@app.get("/api/search")
+@auth
+def search():
+    if not rate("search:"+str(g.uid),60,60): return fail("Terlalu banyak pencarian",429)
+    q=txt(request.args.get("q",""),24).lower()
+    if len(q)<2 or not re.fullmatch(r"[a-z0-9_]+",q): return jsonify(users=[])
+    rows=db().execute("SELECT * FROM users WHERE substr(username,1,?)=? AND id!=? ORDER BY username LIMIT 20",(len(q),q,g.uid)).fetchall()
+    return jsonify(users=[public(x) for x in rows])
+@app.get("/api/contacts")
+@auth
+def contacts():
+    rows=db().execute("""SELECT u.*,EXISTS(SELECT 1 FROM contacts c WHERE c.owner=? AND c.peer=u.id) saved,
+      (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=? AND m.deleted=0 AND m.id>COALESCE((SELECT last_id FROM reads WHERE user=? AND peer=u.id),0) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=m.id)) unread
+      FROM users u WHERE u.id!=? AND (u.id IN(SELECT peer FROM contacts WHERE owner=?) OR u.id IN(SELECT sender FROM messages WHERE recipient=?) OR u.id IN(SELECT recipient FROM messages WHERE sender=?)) ORDER BY u.seen DESC LIMIT 150""",(g.uid,g.uid,g.uid,g.uid,g.uid,g.uid,g.uid,g.uid)).fetchall()
+    return jsonify(contacts=[{**public(x),"saved":bool(x["saved"]),"unread":x["unread"]} for x in rows])
+@app.post("/api/contact")
+@auth
+def contact():
+    x=body();peer=integer(x.get("peer"));user(peer)
+    if peer==g.uid: raise ValueError("Kontak sendiri tidak valid")
+    if x.get("remove"): db().execute("DELETE FROM contacts WHERE owner=? AND peer=?",(g.uid,peer))
+    else: db().execute("INSERT OR IGNORE INTO contacts VALUES(?,?)",(g.uid,peer))
+    db().commit();return jsonify(ok=True)
+def get_message(mid):
+    row=db().execute("SELECT * FROM messages WHERE id=? AND (sender=? OR recipient=?)",(mid,g.uid,g.uid)).fetchone()
+    if not row: raise ValueError("Pesan tidak tersedia")
+    return row
+def visible(row):
+    return not db().execute("SELECT 1 FROM hidden WHERE user=? AND message=?",(g.uid,row["id"])).fetchone()
+def present(row):
+    d={k:row[k] for k in ("id","sender","recipient","kind","filename","mime","digest","reply","once","opened","deleted","created")}
+    d["text"]=row["text"] if not row["deleted"] and not row["once"] else ""
+    if row["deleted"] or row["once"]: d.update(filename="",mime="",digest="")
+    d["reactions"]=[dict(x) for x in db().execute("SELECT user,emoji FROM reactions WHERE message=?",(row["id"],))]
+    return d
+@app.get("/api/messages")
+@auth
+def messages():
+    peer=integer(request.args.get("peer"));user(peer)
+    rows=db().execute("""SELECT id,sender,recipient,text,kind,filename,mime,digest,reply,once,opened,deleted,created FROM messages
+     WHERE ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=messages.id) ORDER BY id DESC LIMIT 100""",(g.uid,peer,peer,g.uid,g.uid)).fetchall()
+    return jsonify(messages=[present(x) for x in reversed(rows)])
+@app.post("/api/read")
+@auth
+def read():
+    x=body();peer=integer(x.get("peer"));mid=integer(x.get("id"));row=get_message(mid)
+    if row["sender"]!=peer or row["recipient"]!=g.uid: return fail("Pesan bukan dari kontak ini",403)
+    db().execute("INSERT INTO reads VALUES(?,?,?) ON CONFLICT(user,peer) DO UPDATE SET last_id=max(last_id,excluded.last_id)",(g.uid,peer,mid));db().commit();return jsonify(ok=True)
+class FTPBridge:
+    """Real FTP transport, passive loopback data socket per STOR/RETR; never publicly exposed."""
+    ready=False
+    def __init__(self):
+        self.root=tempfile.TemporaryDirectory(prefix="netpro-ftp-")
+        self.username="bridge";self.password=secrets.token_urlsafe(32)
+        authorizer=DummyAuthorizer();authorizer.add_user(self.username,self.password,self.root.name,perm="elradfmwMT")
+        handler=type("NetProFTPHandler",(FTPHandler,),{"authorizer":authorizer})
+        self.server=FTPServer(("127.0.0.1",0),handler)
+        self.port=self.server.socket.getsockname()[1]
+        threading.Thread(target=self.server.serve_forever,kwargs={"timeout":0.1,"blocking":True,"handle_exit":False},daemon=True).start()
+        self.lock=threading.Lock();self.ready=True
+    def roundtrip(self,data):
+        name=secrets.token_hex(24);out=io.BytesIO()
+        with self.lock:
+            try:
+                with ftplib.FTP() as ftp:
+                    ftp.connect("127.0.0.1",self.port,timeout=15)
+                    ftp.login(self.username,self.password);ftp.set_pasv(True)
+                    ftp.storbinary("STOR "+name,io.BytesIO(data),65536)
+                    ftp.retrbinary("RETR "+name,out.write,65536)
+                    ftp.delete(name)
+                result=out.getvalue()
+                if len(result)!=len(data) or hashlib.sha256(result).digest()!=hashlib.sha256(data).digest(): raise RuntimeError("FTP integrity mismatch")
+                return result
+            finally: (Path(self.root.name)/name).unlink(missing_ok=True)
+FTP=FTPBridge()
+def safe_file(name):
+    if not name or len(name.encode())>220 or re.search(r'[\x00-\x1f/\\<>:"|?*]',name) or name in (".",".."): raise ValueError("Nama file tidak valid")
+    return name
+@app.post("/api/messages")
+@auth
+def send():
+    if not rate("send:"+str(g.uid),80,60): return fail("Terlalu banyak pesan",429)
+    multipart=bool(request.files)
+    x=request.form if multipart else body()
+    peer=integer(x.get("peer"));user(peer)
+    if peer==g.uid: raise ValueError("Tidak dapat mengirim ke diri sendiri")
+    text=txt(x.get("text",""),4000);kind="text";name=mime=digest="";data=None
+    once=x.get("once") in (True,"true","1",1)
+    reply=integer(x.get("reply")) if x.get("reply") else None
+    if reply:
+        target=get_message(reply)
+        if {target["sender"],target["recipient"]}!={g.uid,peer} or not visible(target) or target["deleted"]: raise ValueError("Reply tidak valid")
+    if multipart:
+        if not rate("file:"+str(g.uid),12,60): return fail("Batas upload tercapai",429)
+        item=request.files.get("file")
+        if not item: raise ValueError("File tidak ditemukan")
+        name=safe_file(item.filename or "");raw=item.stream.read(MAX+1)
+        if len(raw)>MAX: return fail("File maksimum 10 MiB",413)
+        mime=item.mimetype or "application/octet-stream";kind="file"
+        try: data=FTP.roundtrip(raw)
+        except Exception: return fail("Transfer FTP gagal",502)
+        digest=hashlib.sha256(data).hexdigest()
+    elif x.get("contact"):
+        contact_id=integer(x["contact"]);user(contact_id)
+        text=str(contact_id);kind="contact"
+    elif not text: raise ValueError("Pesan kosong")
+    try:
+        db().execute("BEGIN IMMEDIATE")
+        if data is not None and db().execute("SELECT COALESCE(SUM(length(data)),0) FROM messages").fetchone()[0]+len(data)>QUOTA:
+            db().rollback();return fail("Kuota file server tercapai",507)
+        cur=db().execute("INSERT INTO messages(sender,recipient,text,kind,filename,mime,digest,data,reply,once,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(g.uid,peer,text,kind,name,mime,digest,data,reply,int(once),now()))
+        db().commit()
+    except: db().rollback();raise
+    return jsonify(message=present(get_message(cur.lastrowid))),201
+SAFE_MIME={"audio/mpeg","audio/ogg","audio/wav","audio/webm","audio/mp4","video/mp4","video/webm","video/ogg","image/jpeg","image/png","image/gif","image/webp"}
+@app.get("/api/file/<int:mid>")
+@auth
+def file(mid):
+    m=get_message(mid)
+    if m["deleted"] or m["once"] or m["kind"]!="file" or not visible(m) or m["data"] is None: return fail("File tidak tersedia",404)
+    try: raw=FTP.roundtrip(m["data"])
+    except Exception: return fail("FTP gagal",502)
+    if hashlib.sha256(raw).hexdigest()!=m["digest"]: return fail("Integritas file gagal",502)
+    mime=m["mime"] if m["mime"] in SAFE_MIME else "application/octet-stream"
+    return send_file(io.BytesIO(raw),mimetype=mime,as_attachment=(mime=="application/octet-stream" or request.args.get("download")=="1"),download_name=m["filename"],conditional=True)
+@app.post("/api/open/<int:mid>")
+@auth
+def open_once(mid):
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        m=get_message(mid)
+        if m["recipient"]!=g.uid or not m["once"] or m["opened"] or m["deleted"] or not visible(m): c.rollback();return fail("Pesan sekali lihat tidak tersedia",410)
+        data=m["data"]
+        if data is not None:
+            try: data=FTP.roundtrip(data)
+            except Exception: c.rollback();return fail("FTP gagal",502)
+            if hashlib.sha256(data).hexdigest()!=m["digest"]: c.rollback();return fail("Integritas file gagal",502)
+        result={k:m[k] for k in ("kind","text","filename","mime","digest")}
+        if data is not None: result["base64"]=base64.b64encode(data).decode()
+        c.execute("UPDATE messages SET opened=1,text='',data=NULL,filename='',mime='',digest='' WHERE id=?",(mid,));c.commit()
+        return jsonify(result)
+    except: c.rollback();raise
+@app.post("/api/delete/<int:mid>")
+@auth
+def delete(mid):
+    m=get_message(mid)
+    if body().get("everyone"):
+        if m["sender"]!=g.uid: return fail("Hanya pengirim dapat menghapus untuk semua",403)
+        db().execute("UPDATE messages SET deleted=1,text='',data=NULL,filename='',mime='',digest='' WHERE id=?",(mid,))
+        db().execute("DELETE FROM reactions WHERE message=?",(mid,))
+    else: db().execute("INSERT OR IGNORE INTO hidden VALUES(?,?)",(g.uid,mid))
+    db().commit();return jsonify(ok=True)
+EMOJI={"👍","❤️","😂","😮","😢","🙏","🔥","🎉"}
+@app.post("/api/reaction/<int:mid>")
+@auth
+def reaction(mid):
+    m=get_message(mid);emoji=body().get("emoji","")
+    if m["deleted"] or m["once"] or not visible(m): return fail("Pesan tidak tersedia",404)
+    if emoji=="" : db().execute("DELETE FROM reactions WHERE message=? AND user=?",(mid,g.uid))
+    elif emoji in EMOJI: db().execute("INSERT INTO reactions VALUES(?,?,?) ON CONFLICT(message,user) DO UPDATE SET emoji=excluded.emoji",(mid,g.uid,emoji))
+    else: raise ValueError("Reaction tidak valid")
+    db().commit();return jsonify(ok=True)
+@app.get("/api/ice")
+@auth
+def ice():
+    servers=[{"urls":"stun:stun.l.google.com:19302"}]
+    if os.environ.get("TURN_URL") and os.environ.get("TURN_USERNAME") and os.environ.get("TURN_PASSWORD"):
+        servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
+    return jsonify(iceServers=servers,turn=len(servers)>1)
+def expire_calls():
+    db().execute("UPDATE calls SET state='ended',updated=? WHERE (state='ringing' AND created<?) OR (state='accepted' AND updated<?)",(now(),now()-60,now()-7200));db().commit()
+def callrow(cid):
+    row=db().execute("SELECT * FROM calls WHERE id=? AND (caller=? OR callee=?)",(cid,g.uid,g.uid)).fetchone()
+    if not row: raise ValueError("Panggilan tidak tersedia")
+    return row
+@app.get("/api/calls")
+@auth
+def calls():
+    expire_calls()
+    rows=db().execute("SELECT * FROM calls WHERE (caller=? OR callee=?) AND (state IN ('ringing','accepted') OR updated>?) ORDER BY created DESC LIMIT 20",(g.uid,g.uid,now()-120)).fetchall()
+    return jsonify(calls=[dict(x) for x in rows])
+@app.post("/api/calls")
+@auth
+def call():
+    if not rate("call:"+str(g.uid),8,60): return fail("Terlalu banyak panggilan",429)
+    x=body();peer=integer(x.get("peer"));user(peer);kind=x.get("kind")
+    if peer==g.uid or kind not in ("audio","video"): raise ValueError("Panggilan tidak valid")
+    expire_calls()
+    c=db();c.execute("BEGIN IMMEDIATE")
+    if c.execute("SELECT 1 FROM calls WHERE state IN ('ringing','accepted') AND (caller IN (?,?) OR callee IN (?,?))",(g.uid,peer,g.uid,peer)).fetchone():
+        c.rollback();return fail("Salah satu pengguna sedang menelepon",409)
+    cid=secrets.token_hex(16);c.execute("INSERT INTO calls VALUES(?,?,?,?,?,?,?)",(cid,g.uid,peer,kind,"ringing",now(),now()));c.commit();return jsonify(call=dict(callrow(cid)))
+@app.post("/api/calls/<cid>")
+@auth
+def call_action(cid):
+    expire_calls();c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        row=callrow(cid);action=body().get("action")
+        if action=="accept" and row["callee"]==g.uid and row["state"]=="ringing": state="accepted"
+        elif action=="end" and row["state"] in ("ringing","accepted"): state="ended"
+        else: c.rollback();return fail("Perubahan status panggilan tidak valid",409)
+        c.execute("UPDATE calls SET state=?,updated=? WHERE id=?",(state,now(),cid));c.commit();return jsonify(call=dict(callrow(cid)))
+    except: c.rollback();raise
+@app.post("/api/signals/<cid>")
+@auth
+def signal(cid):
+    row=callrow(cid)
+    if row["state"] not in ("ringing","accepted"): return fail("Panggilan telah berakhir",409)
+    if not rate("signal:"+str(g.uid),250,60): return fail("Batas sinyal",429)
+    x=body();typ=x.get("type");payload=x.get("payload")
+    if typ not in ("offer","answer","candidate") or not isinstance(payload,dict): raise ValueError("Sinyal tidak valid")
+    if typ=="offer" and row["caller"]!=g.uid or typ=="answer" and row["callee"]!=g.uid: return fail("Sinyal tidak diizinkan",403)
+    raw=json.dumps({"type":typ,"payload":payload})
+    if len(raw)>60000: raise ValueError("Sinyal terlalu besar")
+    db().execute("INSERT INTO signals(call,sender,payload,created) VALUES(?,?,?,?)",(cid,g.uid,raw,now()));db().commit();return jsonify(ok=True)
+@app.get("/api/signals/<cid>")
+@auth
+def signals(cid):
+    callrow(cid);after=max(0,int(request.args.get("after","0")))
+    rows=db().execute("SELECT id,payload FROM signals WHERE call=? AND sender!=? AND id>? ORDER BY id LIMIT 200",(cid,g.uid,after)).fetchall()
+    return jsonify(signals=[{"id":x["id"],**json.loads(x["payload"])} for x in rows])
+if __name__=="__main__":
+    from waitress import serve
+    serve(app,host="0.0.0.0",port=int(os.environ.get("PORT","8080")),threads=8,max_request_body_size=MAX+1024*1024)
