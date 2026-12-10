@@ -158,7 +158,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -344,7 +344,9 @@ def send():
     elif not text: raise ValueError("Pesan kosong")
     size=len(data) if data is not None else None;drive_id=None
     if data is not None and DRIVE.configured:
-        try:drive_id=DRIVE.put(data)
+        try:
+            drive_id=DRIVE.put(data)
+            DRIVE.get(drive_id,size,digest)
         except DriveError:return fail("Google Drive belum siap; periksa OAuth dan izin folder",503)
         data=None
     metadata={"sender":g.uid,"recipient":peer,"text":text,"kind":kind,"name":name,"mime":mime,"digest":digest,"reply":reply,"once":int(once),"drive_id":drive_id,"size":size,"request_id":request_id}
@@ -689,10 +691,53 @@ def storage_migrate():
     c.commit()
     return jsonify(migrated=cur.rowcount,remaining=c.execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL").fetchone()[0])
 
+
+def migrate_attachment():
+    # Copy -> actual Drive readback -> conditional commit; source survives any failure.
+    with conn() as c:
+        m=c.execute("SELECT id,data,digest,file_size FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0 ORDER BY id LIMIT 1").fetchone()
+    if not m:return 0
+    raw=FTP.roundtrip(m["data"])
+    if hashlib.sha256(raw).hexdigest()!=m["digest"]:raise DriveError("Integritas sumber gagal")
+    fid=DRIVE.put(raw);DRIVE.get(fid,len(raw),m["digest"])
+    with conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        cur=c.execute("UPDATE messages SET drive_id=?,data=NULL,file_size=? WHERE id=? AND drive_id IS NULL AND data IS NOT NULL AND digest=? AND deleted=0",(fid,len(raw),m["id"],m["digest"]))
+        if cur.rowcount:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
+        return cur.rowcount
+
+MIGRATION_LOCK=threading.Lock()
+def storage_startup():
+    # Start only after the process has initialized and a private Drive is verified.
+    for _ in range(5):
+        DRIVE.verify_roundtrip(FTP)
+        if DRIVE.probe["state"]=="pass":break
+        time.sleep(60)
+    if DRIVE.probe["state"]!="pass":return
+    count=0
+    with MIGRATION_LOCK:
+        try:
+            for _ in range(500):
+                if not migrate_attachment():break
+                count+=1
+            with conn() as c:remaining=c.execute("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL AND drive_id IS NULL AND deleted=0").fetchone()[0]
+            print("NETPRO legacy migration: migrated="+str(count)+" remaining="+str(remaining),flush=True)
+        except Exception:
+            print("NETPRO legacy migration: stopped safely; migrated="+str(count),flush=True)
+
+@app.post("/api/admin/storage/self-test")
+@auth
+def storage_test():
+    if g.role!="superadmin":return fail("Akses superadmin diperlukan",403)
+    if not rate("storage-test:"+str(g.uid),2,300):return fail("Batas pengujian",429)
+    DRIVE.verify_roundtrip(FTP)
+    return jsonify(probe=DRIVE.probe)
+
 if __name__=="__main__":
     result=provision_accounts()
     print("Deployment account provisioning:",result,flush=True)
     if result not in ("not_configured","created","already_provisioned"):
         raise RuntimeError("Deployment account provisioning blocked: "+result)
+    if DRIVE.configured:threading.Thread(target=storage_startup,daemon=True).start()
     from waitress import serve
     serve(app,host="0.0.0.0",port=int(os.environ.get("PORT","8080")),threads=8,max_request_body_size=MAX+1024*1024)

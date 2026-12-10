@@ -96,6 +96,7 @@ class MessengerTest(unittest.TestCase):
         with patch.object(DRIVE,"request",side_effect=[folder,permissions]):
             DRIVE.validate_folder(force=True)
         self.assertEqual(DRIVE.status()["reason"],"verified")
+        self.assertEqual(DRIVE.status()["probe"]["state"],"not_run")
         DRIVE.verified=False;DRIVE.reason="not_configured"
 
         self.post(self.a,"admin/users/"+str(self.bid),{"action":"grant_admin"})

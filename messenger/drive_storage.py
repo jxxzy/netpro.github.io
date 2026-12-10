@@ -15,7 +15,7 @@ class DriveStorage:
         self.secret=os.environ.get("NETPRO_DRIVE_CLIENT_SECRET","")
         self.refresh=os.environ.get("NETPRO_DRIVE_REFRESH_TOKEN","")
         self.configured=bool(self.folder and self.client and self.secret and self.refresh)
-        self.verified=False;self.reason="checking" if self.configured else "not_configured";self.last_report=None
+        self.verified=False;self.reason="checking" if self.configured else "not_configured";self.last_report=None;self.probe={"state":"not_run","checked_at":None};self.probe_lock=threading.Lock()
         with conn() as c:
             cols={r["name"] for r in c.execute("PRAGMA table_info(messages)")}
             if "drive_id" not in cols:c.execute("ALTER TABLE messages ADD COLUMN drive_id TEXT")
@@ -123,6 +123,33 @@ class DriveStorage:
         raw=bytes(out)
         if len(raw)!=size or hashlib.sha256(raw).hexdigest()!=digest:raise DriveError("SHA-256 Google Drive berbeda")
         return raw
+    def remove_object(self,fid):
+        self.request("DELETE","https://www.googleapis.com/drive/v3/files/"+quote(fid,safe=""),params={"supportsAllDrives":"true"})
+        with self.conn() as c:c.execute("DELETE FROM drive_cleanup WHERE id=?",(fid,))
+    def verify_roundtrip(self,ftp):
+        """Synthetic attachment only. Never read or delete a user's file."""
+        if not self.configured:return
+        if not self.probe_lock.acquire(False):return
+        fid=None;stage="folder"
+        try:
+            self.validate_folder(force=True)
+            raw=b"NETPRO synthetic storage probe\n"+os.urandom(128)
+            stage="ftp_upload";data=ftp.roundtrip(raw)
+            stage="drive_upload";fid=self.put(data)
+            stage="drive_download";download=self.get(fid,len(raw),hashlib.sha256(raw).hexdigest())
+            stage="ftp_download"
+            if ftp.roundtrip(download)!=raw:raise DriveError("Synthetic roundtrip mismatch")
+            stage="drive_delete";self.remove_object(fid);fid=None
+            self.probe={"state":"pass","checked_at":int(time.time()),"bytes":len(raw),"ftp":True,"drive_upload":True,"drive_download":True,"drive_delete":True,"sha256":True}
+            print("NETPRO storage roundtrip: PASS FTP STOR/RETR, Drive upload/download/delete, SHA-256",flush=True)
+        except Exception:
+            self.probe={"state":"failed","checked_at":int(time.time()),"stage":stage}
+            print("NETPRO storage roundtrip: FAIL "+stage,flush=True)
+        finally:
+            if fid:
+                try:self.remove_object(fid)
+                except Exception:pass # orphan remains queued
+            self.probe_lock.release()
     def worker(self):
         while True:
             try:
@@ -141,4 +168,4 @@ class DriveStorage:
                 print("NETPRO drive maintenance: unexpected_error",flush=True)
             time.sleep(60)
     def status(self):
-        return {"configured":self.configured,"verified":self.verified,"reason":self.reason,"mode":"google_drive" if self.configured and self.verified else "drive_blocked" if self.configured else "local_legacy"}
+        return {"configured":self.configured,"verified":self.verified,"reason":self.reason,"probe":dict(self.probe),"mode":"google_drive" if self.configured and self.verified else "drive_blocked" if self.configured else "local_legacy"}
