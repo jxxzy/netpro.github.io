@@ -26,6 +26,7 @@ jobs:
       - run: npm test
       - run: python scripts/check-practicals.py
       - run: npm run build
+      - run: python modul-07/test_chat.py
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - uses: actions/configure-pages@v5
@@ -58,3 +59,4 @@ jobs:
       - run: npm run test:browser
         env:
           TEST_URL: ${{ needs.deploy.outputs.page_url }}
+          EXPECTED_RELEASE: ${{ github.sha }}

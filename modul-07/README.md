@@ -37,11 +37,11 @@ Di Termux:
 ```sh
 pkg update -y
 pkg install python git iputils -y
-git clone https://github.com/jxxzy/netpro-2026.git
-cd netpro-2026/modul-07
+git clone https://github.com/jxxzy/netpro.github.io.git
+cd netpro.github.io/modul-07
 python lan_chat.py
 ```
-Jika repo sudah ada: `cd ~/netpro-2026 && git pull --ff-only && cd modul-07`.
+Jika repo sudah ada: `cd ~/netpro.github.io && git pull --ff-only && cd modul-07`.
 
 Teman bergabung ke hotspot yang sama, membuka link HTTP port 8080 yang ditampilkan server, lalu memasukkan nickname. Tidak perlu instal Python pada perangkat client browser. Jika IP otomatis salah, gunakan IP hotspot yang sebenarnya melalui `--ip`. Untuk backend select, tambahkan `--mode select`. Hentikan server lain di port 5050 sebelum menjalankan gateway.
 

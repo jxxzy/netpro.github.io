@@ -21,7 +21,7 @@
       "Buka empat terminal: satu server dan tiga client. Gunakan nickname berbeda, kirim pesan, diamkan salah satu client, keluar dengan /keluar, lalu uji Ctrl+C. Hentikan server sebelum berganti ke select agar port 5050 tidak bentrok. Gunakan hanya jaringan tepercaya dan berizin."
     ]
   ],
-  "code": "git clone https://github.com/jxxzy/netpro-2026.git\ncd netpro-2026/modul-07\n# Terminal 1\npython chat_server_multiclient.py\n# Terminal 2, 3, 4 (masing-masing terpisah)\npython chat_client.py\n# Dari perangkat LAN yang diizinkan: ganti IP_SERVER\npython chat_client.py IP_SERVER 5050\n# Setelah menghentikan server threading, uji select:\npython chat_server_select.py",
+  "code": "git clone https://github.com/jxxzy/netpro.github.io.git\ncd netpro.github.io/modul-07\n# Terminal 1\npython chat_server_multiclient.py\n# Terminal 2, 3, 4 (masing-masing terpisah)\npython chat_client.py\n# Dari perangkat LAN yang diizinkan: ganti IP_SERVER\npython chat_client.py IP_SERVER 5050\n# Setelah menghentikan server threading, uji select:\npython chat_server_select.py",
   "lab": [
     "Gambar arsitektur accept loop, handler, lock dan broadcast.",
     "Jalankan server dan tiga client; buktikan broadcast.",
@@ -98,11 +98,11 @@
   "sequence": 7,
   "review": [
     [
-      "git clone https://github.com/jxxzy/netpro-2026.git",
+      "git clone https://github.com/jxxzy/netpro.github.io.git",
       "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
     ],
     [
-      "cd netpro-2026/modul-07",
+      "cd netpro.github.io/modul-07",
       "Perintah terminal/IOS; jalankan sesuai konteks perangkat atau folder."
     ],
     [

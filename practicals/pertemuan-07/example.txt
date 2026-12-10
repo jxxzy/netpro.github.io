@@ -1,5 +1,5 @@
-git clone https://github.com/jxxzy/netpro-2026.git
-cd netpro-2026/modul-07
+git clone https://github.com/jxxzy/netpro.github.io.git
+cd netpro.github.io/modul-07
 # Terminal 1
 python chat_server_multiclient.py
 # Terminal 2, 3, 4 (masing-masing terpisah)

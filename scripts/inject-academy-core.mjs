@@ -18,6 +18,16 @@ try{sw=await readFile(swPath,'utf8')}catch(error){if(error.code!=='ENOENT')throw
 if(sw!==undefined){
   const hash=createHash('sha256');
   for(const file of shared)hash.update(await readFile(path.join(root,file)));
+  // Include every precached NetPro source file, not just the shared workspace.
+  if(sw.includes('const FILES=')){
+    const match=/const FILES=(\[[^\n]*?\]);/.exec(sw);
+    if(!match)throw new Error('Unable to read NetPro cache manifest');
+    for(const entry of [...new Set(JSON.parse(match[1]))].sort()){
+      const file=entry.endsWith('/')?entry+'index.html':entry;
+      hash.update(entry);hash.update(await readFile(path.join(root,file)));
+    }
+  }
+  hash.update(sw);
   const version=hash.digest('hex').slice(0,12);
   if(sw.includes("const CORE = ")){
     sw=sw.replace(/const CORE = (\[[^\n]*?\])\.map/,(_,list)=>'const CORE = '+JSON.stringify([...new Set([...JSON.parse(list),...shared])])+'.map');

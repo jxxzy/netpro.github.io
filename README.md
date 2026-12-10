@@ -4,6 +4,10 @@ Independent Network Programming learning companion (MTI74112), D4 Teknik Informa
 
 **17 topics, 25 pages, 149 questions** (51 concept questions and 98 numerical variants). Per-line review, native practicals, Python Studio, multi-file manager, flowchart builder, achievements, journal generator, assessment history and offline PWA.
 
+Production: https://jxxzy.github.io/netpro.github.io/ (verify current release in [Actions](https://github.com/jxxzy/netpro.github.io/actions)).
+
+The shared study workspace includes notes, checklist, flashcards, focus timer and validated JSON backup. The release workflow uses the actual Pages deployment URL and verifies its commit before browser tests.
+
 ## Structure
 
 ```
