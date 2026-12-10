@@ -52,5 +52,31 @@ for(const width of [320,375,768,1024,1440]){await page.setViewportSize({width,he
  await shared.keyboard.press('Escape');assert.equal(await dialog.isVisible(),false);
  await shared.close();console.log('PASS shared Academy workspace interactions and persistence');
  }
+
+ // FTP app: real browser bytes, two clients, duplicate names, empty file, blocked passive data, restart, and mobile.
+ {
+  const ftp=await ctx.newPage({viewport:{width:375,height:800}});
+  ftp.on('pageerror',e=>errors.push(e.message));
+  await ftp.goto(new URL('ftp-chat/',base).href);
+  await ftp.click('#start');await ftp.locator('#server-status').getByText('ONLINE',{exact:true}).waitFor();
+  await ftp.click('#A-connect');await ftp.click('#B-connect');
+  await ftp.fill('#A-message','FTP hello');await ftp.click('#A-send');
+  await ftp.locator('#B-log').getByText('FTP hello',{exact:false}).waitFor();
+  const payload=Buffer.from('actual FTP lab bytes');
+  await ftp.locator('#A-file').setInputFiles({name:'materi.txt',mimeType:'text/plain',buffer:payload});
+  await ftp.click('#A-upload');await ftp.locator('#A-status').getByText('Unggahan selesai',{exact:false}).waitFor();
+  const dl=ftp.waitForEvent('download');await ftp.locator('#B-files button').first().click();
+  const saved=await dl;assert.equal(saved.suggestedFilename(),'materi.txt');assert.deepEqual(await fs.readFile(await saved.path()),payload);
+  await ftp.locator('#A-file').setInputFiles({name:'materi.txt',mimeType:'text/plain',buffer:Buffer.alloc(0)});
+  await ftp.click('#A-upload');await ftp.locator('#A-status').getByText('Unggahan selesai',{exact:false}).waitFor();
+  assert.equal(await ftp.locator('#B-files button').count(),2);
+  await ftp.check('#block-data');await ftp.locator('#A-file').setInputFiles({name:'blocked.txt',mimeType:'text/plain',buffer:payload});await ftp.click('#A-upload');
+  await ftp.locator('#A-status').getByText('425:',{exact:false}).waitFor();assert.equal(await ftp.locator('#B-files button').count(),2);
+  await ftp.uncheck('#block-data');await ftp.click('#stop');await ftp.click('#start');await ftp.locator('#file-count').getByText('2',{exact:true}).waitFor();
+  await ftp.reload();await ftp.click('#start');await ftp.locator('#file-count').getByText('2',{exact:true}).waitFor();
+  assert.ok(await ftp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'FTP mobile overflow');
+  await ftp.click('#stop');await ftp.close();console.log('PASS FTP browser chat, actual file bytes, duplicates, empty file, passive failure and persistence');
+ }
+
 assert.deepEqual(errors,[]);console.log('Browser UAT: routes, progress, bookmark, calculator, assessment, Python runtime, multi-file, flowchart, journal, achievement, offline and responsive passed');
 }finally{await browser?.close();server?.kill()}

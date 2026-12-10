@@ -2,7 +2,7 @@
 
 Independent Network Programming learning companion (MTI74112), D4 Teknik Informatika ULBI. Inspired by [Algoritima1](https://github.com/jxxzy/algoritima1).
 
-**17 topics, 25 pages, 149 questions** (51 concept questions and 98 numerical variants). Per-line review, native practicals, Python Studio, multi-file manager, flowchart builder, achievements, journal generator, assessment history and offline PWA.
+**17 core topics, 1 FTP supplement, 26 pages, 149 core questions plus 5 FTP quiz questions** (51 concept questions and 98 numerical variants). Per-line review, native practicals, Python Studio, multi-file manager, flowchart builder, achievements, journal generator, assessment history and offline PWA.
 
 Production: https://jxxzy.github.io/netpro.github.io/ (verify current release in [Actions](https://github.com/jxxzy/netpro.github.io/actions)).
 
@@ -31,3 +31,6 @@ dist/                   generated deployment artifact
 `npm install` → `npm test` → `npm run build` → `npx playwright install chromium` → `npm run test:browser`. Serve dist with `python -m http.server 8000 --directory dist`. For GitHub Pages use Settings → Source: GitHub Actions. Deployment gated on UAT. See [release checklist](docs/RELEASE-CHECKLIST.md).
 
 Module 1, 2, 7, routing and pra-UTS use provided lecturer materials; other topics and simulated exams are enrichment. Python Studio requires CDN access and cannot run real TCP/UDP sockets. Original PDFs not published. [Privacy](PRIVACY.md) · [Security](SECURITY.md).
+
+## New FTP Chat Lab
+[Open FTP Chat Lab](https://jxxzy.github.io/netpro.github.io/ftp-chat/) — lecturer's 10-slide topic, two browser clients, actual file bytes and SHA-256, persistent catalogue, diagnostics, quiz, journal and optional native TCP/FTP gateway. See [gateway setup](ftp-chat/README.md). Browser mode is a simulation; native mode requires the provided lecturer ZIP.

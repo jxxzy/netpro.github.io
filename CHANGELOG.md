@@ -1,5 +1,11 @@
 # Changelog
 
+## FTP Chat Lab (10 December 2026)
+- Add lecturer's ten-slide FTP learning supplement without renumbering the semester.
+- Two-client browser chat, real file bytes, SHA-256, duplicate names, persistence, firewall diagnosis, quiz and journal.
+- Optional same-origin native gateway using the lecturer's original TCP/FTP implementation.
+- Integrate navigation, PWA precache, route and browser regression tests.
+
 ## Deployment and shared workspace stabilization
 - Consolidate the tested shared Academy workspace into the main release.
 - Resolve the actual Pages URL dynamically and check the deployed commit before live UAT.
