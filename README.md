@@ -39,3 +39,6 @@ Module 1, 2, 7, routing and pra-UTS use provided lecturer materials; other topic
 [NetPro Messenger](https://netpro-messenger-production.up.railway.app/) is a separate authenticated multi-user web service backed by SQLite, private FTP and WebRTC. GitHub Pages links to the service. See [implementation and deployment notes](messenger/README.md). The FTP teaching simulator remains optional and is not the submitted real chat application.
 
 Connected LMS: https://netpro-messenger-production.up.railway.app/lms/ — same account as Messenger, revision-based personal learning state, announcements, share lesson links into private/group messages. Public GitHub Pages remains the offline learning version; export/import is explicit and never overwrites existing server keys.
+
+### NVIDIA AI tutor
+Set `NETPRO_NVIDIA_API_KEY` in the NetPro Railway service. Optional `NETPRO_NVIDIA_MODEL` defaults to `meta/llama-3.1-8b-instruct`. Authenticated AI tutor sends only the explicit question and selected public lesson context to NVIDIA NIM. No private chats, grades, credentials or raw database retrieval. API errors and rate limits are handled without fake answers. Mocked integration tests do not prove live NVIDIA connectivity.

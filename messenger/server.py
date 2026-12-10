@@ -7,6 +7,7 @@ from .drive_storage import DriveStorage, DriveError
 from .features import install as install_features
 from .groups import install as install_groups, commit_group
 from .lms import install as install_lms
+from .nvidia_ai import install as install_ai, configured as ai_configured
 from .push_service import Push
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
@@ -165,7 +166,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,nvidia_ai_configured=ai_configured(),release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -753,6 +754,7 @@ install_features(app,db,auth,user,active_peer,fail,body,txt,integer,rate,now,FTP
 PUSH=Push(app,conn,db,auth,body,fail,token_hash,now,DATA,rate)
 install_groups(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_file,MAX,SAFE_MIME,EMOJI)
 install_lms(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public)
+install_ai(app,auth,body,fail,rate)
 
 if __name__=="__main__":
     result=provision_accounts()
