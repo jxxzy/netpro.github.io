@@ -211,10 +211,15 @@ def search():
 @app.get("/api/contacts")
 @auth
 def contacts():
+    uid=g.uid
     rows=db().execute("""SELECT u.*,EXISTS(SELECT 1 FROM contacts c WHERE c.owner=? AND c.peer=u.id) saved,
-      (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=? AND m.deleted=0 AND m.id>COALESCE((SELECT last_id FROM reads WHERE user=? AND peer=u.id),0) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=m.id)) unread
-      FROM users u WHERE u.id!=? AND (u.id IN(SELECT peer FROM contacts WHERE owner=?) OR u.id IN(SELECT sender FROM messages WHERE recipient=?) OR u.id IN(SELECT recipient FROM messages WHERE sender=?)) ORDER BY u.seen DESC LIMIT 150""",(g.uid,g.uid,g.uid,g.uid,g.uid,g.uid,g.uid,g.uid)).fetchall()
-    return jsonify(contacts=[{**public(x),"saved":bool(x["saved"]),"unread":x["unread"]} for x in rows])
+      (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=? AND m.deleted=0 AND m.id>COALESCE((SELECT last_id FROM reads WHERE user=? AND peer=u.id),0) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=m.id)) unread,
+      m.created latest_at,CASE WHEN m.deleted=1 THEN 'Pesan dihapus' WHEN m.once=1 THEN 'Pesan sekali lihat' WHEN m.kind='file' THEN 'Lampiran: '||m.filename WHEN m.kind='contact' THEN 'Kontak dibagikan' ELSE substr(m.text,1,120) END preview
+      FROM users u LEFT JOIN messages m ON m.id=(SELECT MAX(x.id) FROM messages x WHERE ((x.sender=u.id AND x.recipient=?) OR (x.sender=? AND x.recipient=u.id)) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=x.id))
+      WHERE u.id!=? AND (u.id IN(SELECT peer FROM contacts WHERE owner=?) OR m.id IS NOT NULL)
+      ORDER BY COALESCE(m.created,0) DESC,COALESCE(m.id,0) DESC,u.name LIMIT 150""",(uid,uid,uid,uid,uid,uid,uid,uid,uid)).fetchall()
+    return jsonify(contacts=[{**public(x),"saved":bool(x["saved"]),"unread":x["unread"],"preview":x["preview"],"latest_at":x["latest_at"]} for x in rows])
+
 @app.post("/api/contact")
 @auth
 def contact():

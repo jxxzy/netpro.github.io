@@ -54,7 +54,15 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
             (SELECT COUNT(*) FROM group_members WHERE gid=cg.id) members,
             (SELECT COUNT(*) FROM group_messages msg WHERE msg.gid=cg.id AND msg.id>max(gm.joined_after,gm.last_read) AND msg.sender!=? AND msg.deleted=0 AND NOT EXISTS(SELECT 1 FROM group_hidden WHERE mid=msg.id AND uid=?)) unread
             FROM chat_groups cg JOIN group_members gm ON gm.gid=cg.id WHERE gm.uid=? ORDER BY cg.name,cg.id""",(g.uid,g.uid,g.uid)).fetchall()
-        return jsonify(groups=[dict(x) for x in rows])
+        items=[]
+        for row in rows:
+            x=dict(row)
+            latest=db().execute("""SELECT msg.created,CASE WHEN msg.deleted=1 THEN 'Pesan dihapus' WHEN msg.kind='file' THEN 'Lampiran: '||msg.filename WHEN msg.kind='contact' THEN 'Kontak dibagikan' ELSE substr(msg.text,1,120) END preview,u.name sender_name
+                FROM group_messages msg JOIN group_members gm ON gm.gid=msg.gid AND gm.uid=? JOIN users u ON u.id=msg.sender
+                WHERE msg.gid=? AND msg.id>gm.joined_after AND NOT EXISTS(SELECT 1 FROM group_hidden WHERE mid=msg.id AND uid=?) ORDER BY msg.id DESC LIMIT 1""",(g.uid,row["id"],g.uid)).fetchone()
+            x.update(dict(latest) if latest else {"created":None,"preview":None,"sender_name":None});items.append(x)
+        items.sort(key=lambda x: (-(x["created"] or 0),x["name"].lower()))
+        return jsonify(groups=items)
     @app.post("/api/groups")
     @auth
     def group_api_create_group():

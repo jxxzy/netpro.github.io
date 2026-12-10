@@ -48,6 +48,7 @@ try{
  await b.click('#group-details');await b.locator('#modal-title').getByText('Info grup · NetPro Study Browser',{exact:true}).waitFor();
  assert.equal(await b.locator('#modal').getByRole('button',{name:'Keluarkan anggota'}).count(),0);await b.click('#modal-close');
  await a.click('#private-tab');await a.locator('#contacts button').first().click();await a.locator('#messages').getByText('Halo Bima 😀',{exact:true}).waitFor();assert.equal(await a.locator('#messages').getByText('Pesan grup nyata',{exact:true}).count(),0);
+ await a.click('#focus-chat');assert.equal(await a.locator('#workspace').evaluate(n=>n.classList.contains('focus-chat')),true);await a.click('#focus-chat');await a.fill('#inbox-filter','bimatest');assert.ok(await a.locator('#contacts button').count()>0);await a.fill('#inbox-filter','');
  console.log('PASS group conversation, reply, FTP bytes, member permissions and DM isolation');
  await a.click('#dashboard');await a.locator('#dashboard-content').getByRole('button',{name:'Aktivasi Superadmin'}).click();
  await a.getByLabel('Kode setup Superadmin').fill('browser-test-only-owner-token-123456789');

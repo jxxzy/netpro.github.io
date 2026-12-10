@@ -21,3 +21,5 @@ Profile photos and 24-hour media/text updates (mutual contacts), status viewer l
 
 ## Private group chat
 Separate group membership, owner/admin/member roles independent of platform roles, group TCP message commit, FTP and verified Drive files, reply/reaction, unread/read, search and deletion. New members only see messages sent after joining; removed members lose access. Maximum 50 members/group; calls and one-view remain direct-only. No public group discovery or links.
+
+Messaging UI includes independent direct/group tabs and unread counts, recency-ordered previews, inbox search, Updates/Calls/Settings navigation, dark mode and optional full chat focus. NetPro branding remains independent; this is not WhatsApp and does not use WhatsApp APIs.
