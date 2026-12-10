@@ -17,6 +17,7 @@ try{
  await register(a,'alyatest');await register(b,'bimatest');
  await a.locator('#dashboard-title').getByText('Dashboard User',{exact:true}).waitFor();
  await a.locator('#dashboard-content').getByText('Aktivitas saya',{exact:true}).waitFor();
+ await a.click('#nav-ai');await a.locator('#modal-title').getByText('NetPro AI · NVIDIA NIM',{exact:true}).waitFor();assert.equal(await a.locator('#modal').getByRole('button',{name:'Tanya NVIDIA AI'}).isDisabled(),true);await a.click('#modal-close');
  await a.fill('#search','bimatest');await a.click('#search-form button');await a.locator('#results button').first().click();await a.click('#save-contact');
  await a.click('#profile');await a.getByLabel('Foto profil').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jgZsAAAAASUVORK5CYII=','base64')});await a.getByRole('button',{name:'Unggah foto'}).click();await a.locator('#modal').waitFor({state:'hidden'});
  await a.fill('#text','Halo Bima 😀');await a.click('#send');
