@@ -38,7 +38,21 @@ def conn():
     c.execute("PRAGMA foreign_keys=ON")
     c.execute("PRAGMA busy_timeout=15000")
     return c
-with conn() as c: c.executescript(SCHEMA)
+# Additive migration: preserve existing accounts, sessions, messages and attachments.
+with conn() as c:
+    c.executescript(SCHEMA)
+    c.execute("BEGIN IMMEDIATE")
+    columns={x["name"] for x in c.execute("PRAGMA table_info(users)")}
+    if "role" not in columns:
+        c.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','admin','superadmin'))")
+    if "suspended" not in columns:
+        c.execute("ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0 CHECK(suspended IN (0,1))")
+    c.execute("""CREATE TABLE IF NOT EXISTS moderation_audit(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, actor INTEGER NOT NULL REFERENCES users(id),
+        target INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, detail TEXT NOT NULL,
+        created INTEGER NOT NULL)""")
+    c.execute("CREATE INDEX IF NOT EXISTS audit_actor ON moderation_audit(actor,id)")
+    c.commit()
 def db():
     if "db" not in g: g.db=conn()
     return g.db
@@ -62,19 +76,27 @@ def integer(x):
         return i
     except (ValueError,TypeError): raise ValueError("ID tidak valid")
 def public(row):
-    return dict(id=row["id"],username=row["username"],name=row["name"],bio=row["bio"],status=row["status"] if row["status_at"]>now()-86400 else "",status_at=row["status_at"],online=row["seen"]>now()-20)
+    return dict(id=row["id"],username=row["username"],name=row["name"],bio=row["bio"],status=row["status"] if row["status_at"]>now()-86400 else "",status_at=row["status_at"],online=not row["suspended"] and row["seen"]>now()-20)
 def user(i):
     row=db().execute("SELECT * FROM users WHERE id=?",(i,)).fetchone()
     if not row: raise ValueError("Pengguna tidak ditemukan")
+    return row
+def self_info(row):
+    return {**public(row),"role":row["role"],
+            "setup_available":bool(os.environ.get("NETPRO_SETUP_TOKEN")) and not db().execute("SELECT 1 FROM users WHERE role='superadmin'").fetchone()}
+def active_peer(i):
+    row=user(i)
+    if row["suspended"]: raise ValueError("Akun tujuan dinonaktifkan")
     return row
 def auth(fn):
     @wraps(fn)
     def wrap(*a,**kw):
         t=request.cookies.get("np_session","")
         if not t or len(t)>100: return fail("Login diperlukan",401)
-        row=db().execute("SELECT user_id FROM sessions WHERE token=? AND expires>?",(token_hash(t),now())).fetchone()
+        row=db().execute("SELECT s.user_id,u.role,u.suspended FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",(token_hash(t),now())).fetchone()
         if not row: return fail("Sesi berakhir",401)
-        g.uid=row["user_id"]
+        if row["suspended"]: return fail("Akun dinonaktifkan",401)
+        g.uid=row["user_id"];g.role=row["role"]
         db().execute("UPDATE users SET seen=? WHERE id=? AND seen<?",(now(),g.uid,now()-8))
         db().commit()
         return fn(*a,**kw)
@@ -120,7 +142,7 @@ def login_response(i):
     t=secrets.token_urlsafe(32)
     db().execute("DELETE FROM sessions WHERE expires<=?",(now(),))
     db().execute("INSERT INTO sessions VALUES(?,?,?)",(token_hash(t),i,now()+7*86400));db().commit()
-    r=make_response(jsonify(user=public(user(i))))
+    r=make_response(jsonify(user=self_info(user(i))))
     r.set_cookie("np_session",t,max_age=7*86400,secure=SECURE,httponly=True,samesite="Strict",path="/")
     return r
 @app.get("/")
@@ -132,7 +154,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=str(DATA.name),ftp=FTP.ready,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=str(DATA.name),ftp=FTP.ready,dashboards=True,release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -149,6 +171,7 @@ def login():
     if not rate("login:"+u+":"+str(request.remote_addr),12,300): return fail("Terlalu banyak percobaan",429)
     row=db().execute("SELECT * FROM users WHERE username=?",(u,)).fetchone()
     if not row or not isinstance(p,str) or len(p)>128 or not check_password_hash(row["password"],p): return fail("Username atau password salah",401)
+    if row["suspended"]: return fail("Akun dinonaktifkan",403)
     return login_response(row["id"])
 @app.post("/api/logout")
 @auth
@@ -157,13 +180,13 @@ def logout():
     r=make_response(jsonify(ok=True));r.delete_cookie("np_session",path="/");return r
 @app.get("/api/me")
 @auth
-def me(): return jsonify(user=public(user(g.uid)))
+def me(): return jsonify(user=self_info(user(g.uid)))
 @app.post("/api/profile")
 @auth
 def profile():
     x=body();name=txt(x.get("name"),60);bio=txt(x.get("bio",""),200)
     if not name: raise ValueError("Nama wajib")
-    db().execute("UPDATE users SET name=?,bio=? WHERE id=?",(name,bio,g.uid));db().commit();return jsonify(user=public(user(g.uid)))
+    db().execute("UPDATE users SET name=?,bio=? WHERE id=?",(name,bio,g.uid));db().commit();return jsonify(user=self_info(user(g.uid)))
 @app.post("/api/status")
 @auth
 def status():
@@ -175,7 +198,7 @@ def search():
     if not rate("search:"+str(g.uid),60,60): return fail("Terlalu banyak pencarian",429)
     q=txt(request.args.get("q",""),24).lower()
     if len(q)<2 or not re.fullmatch(r"[a-z0-9_]+",q): return jsonify(users=[])
-    rows=db().execute("SELECT * FROM users WHERE substr(username,1,?)=? AND id!=? ORDER BY username LIMIT 20",(len(q),q,g.uid)).fetchall()
+    rows=db().execute("SELECT * FROM users WHERE substr(username,1,?)=? AND id!=? AND suspended=0 ORDER BY username LIMIT 20",(len(q),q,g.uid)).fetchall()
     return jsonify(users=[public(x) for x in rows])
 @app.get("/api/contacts")
 @auth
@@ -253,7 +276,7 @@ def send():
     if not rate("send:"+str(g.uid),80,60): return fail("Terlalu banyak pesan",429)
     multipart=bool(request.files)
     x=request.form if multipart else body()
-    peer=integer(x.get("peer"));user(peer)
+    peer=integer(x.get("peer"));active_peer(peer)
     if peer==g.uid: raise ValueError("Tidak dapat mengirim ke diri sendiri")
     text=txt(x.get("text",""),4000);kind="text";name=mime=digest="";data=None
     once=x.get("once") in (True,"true","1",1)
@@ -277,6 +300,8 @@ def send():
     elif not text: raise ValueError("Pesan kosong")
     try:
         db().execute("BEGIN IMMEDIATE")
+        if user(g.uid)["suspended"] or user(peer)["suspended"]:
+            db().rollback();return fail("Akun dinonaktifkan",403)
         if data is not None and db().execute("SELECT COALESCE(SUM(length(data)),0) FROM messages").fetchone()[0]+len(data)>QUOTA:
             db().rollback();return fail("Kuota file server tercapai",507)
         cur=db().execute("INSERT INTO messages(sender,recipient,text,kind,filename,mime,digest,data,reply,once,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(g.uid,peer,text,kind,name,mime,digest,data,reply,int(once),now()))
@@ -354,10 +379,12 @@ def calls():
 @auth
 def call():
     if not rate("call:"+str(g.uid),8,60): return fail("Terlalu banyak panggilan",429)
-    x=body();peer=integer(x.get("peer"));user(peer);kind=x.get("kind")
+    x=body();peer=integer(x.get("peer"));active_peer(peer);kind=x.get("kind")
     if peer==g.uid or kind not in ("audio","video"): raise ValueError("Panggilan tidak valid")
     expire_calls()
     c=db();c.execute("BEGIN IMMEDIATE")
+    if user(g.uid)["suspended"] or user(peer)["suspended"]:
+        c.rollback();return fail("Akun dinonaktifkan",403)
     if c.execute("SELECT 1 FROM calls WHERE state IN ('ringing','accepted') AND (caller IN (?,?) OR callee IN (?,?))",(g.uid,peer,g.uid,peer)).fetchone():
         c.rollback();return fail("Salah satu pengguna sedang menelepon",409)
     cid=secrets.token_hex(16);c.execute("INSERT INTO calls VALUES(?,?,?,?,?,?,?)",(cid,g.uid,peer,kind,"ringing",now(),now()));c.commit();return jsonify(call=dict(callrow(cid)))
@@ -390,6 +417,131 @@ def signals(cid):
     callrow(cid);after=max(0,int(request.args.get("after","0")))
     rows=db().execute("SELECT id,payload FROM signals WHERE call=? AND sender!=? AND id>? ORDER BY id LIMIT 200",(cid,g.uid,after)).fetchall()
     return jsonify(signals=[{"id":x["id"],**json.loads(x["payload"])} for x in rows])
+
+# Role management: users can never self-select an elevated role when registering.
+# Initial owner claims a one-time deployment secret after authenticating.
+def audit(actor,target,action,detail):
+    db().execute("INSERT INTO moderation_audit(actor,target,action,detail,created) VALUES(?,?,?,?,?)",(actor,target,action,detail,now()))
+@app.post("/api/setup-superadmin")
+@auth
+def setup_superadmin():
+    if not rate("setup:"+str(g.uid),5,600): return fail("Batas percobaan setup tercapai",429)
+    secret=os.environ.get("NETPRO_SETUP_TOKEN","")
+    given=body().get("token")
+    if len(secret)<32 or not isinstance(given,str) or len(given)>256 or not secrets.compare_digest(secret.encode(),given.encode()):
+        return fail("Kode setup tidak valid",403)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        if c.execute("SELECT 1 FROM users WHERE role='superadmin'").fetchone():
+            c.rollback();return fail("Superadmin sudah ditetapkan; kode tidak dapat digunakan lagi",409)
+        if user(g.uid)["suspended"]:
+            c.rollback();return fail("Akun dinonaktifkan",403)
+        c.execute("UPDATE users SET role='superadmin' WHERE id=?",(g.uid,))
+        audit(g.uid,g.uid,"bootstrap","Superadmin pertama")
+        c.commit()
+        return jsonify(user=self_info(user(g.uid)))
+    except: c.rollback();raise
+
+@app.get("/api/dashboard")
+@auth
+def dashboard():
+    c=db();uid=g.uid
+    def count(sql,args=()): return c.execute(sql,args).fetchone()[0]
+    personal={
+        "contacts":count("SELECT COUNT(*) FROM contacts WHERE owner=?",(uid,)),
+        "sent":count("SELECT COUNT(*) FROM messages WHERE sender=? AND deleted=0",(uid,)),
+        "received":count("SELECT COUNT(*) FROM messages WHERE recipient=? AND deleted=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=messages.id)",(uid,uid)),
+        "unread":count("""SELECT COUNT(*) FROM messages m WHERE recipient=? AND deleted=0
+            AND id>COALESCE((SELECT last_id FROM reads WHERE user=? AND peer=m.sender),0)
+            AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=m.id)""",(uid,uid,uid)),
+        "files":count("SELECT COUNT(*) FROM messages WHERE (sender=? OR recipient=?) AND data IS NOT NULL AND deleted=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE user=? AND message=messages.id)",(uid,uid,uid)),
+        "calls":count("SELECT COUNT(*) FROM calls WHERE caller=? OR callee=?",(uid,uid))
+    }
+    recent=c.execute("""SELECT c.id,c.kind,c.state,c.created,u.username,u.name
+        FROM calls c JOIN users u ON u.id=CASE WHEN c.caller=? THEN c.callee ELSE c.caller END
+        WHERE c.caller=? OR c.callee=? ORDER BY c.created DESC LIMIT 12""",(uid,uid,uid)).fetchall()
+    result={"user":self_info(user(uid)),"personal":personal,"recent_calls":[dict(x) for x in recent]}
+    if g.role in ("admin","superadmin"):
+        result["moderation"]={
+            "users":count("SELECT COUNT(*) FROM users"),
+            "active":count("SELECT COUNT(*) FROM users WHERE suspended=0"),
+            "online":count("SELECT COUNT(*) FROM users WHERE suspended=0 AND seen>?",(now()-20,)),
+            "suspended":count("SELECT COUNT(*) FROM users WHERE suspended=1"),
+            "admins":count("SELECT COUNT(*) FROM users WHERE role='admin'")
+        }
+    if g.role=="superadmin":
+        result["system"]={"messages":count("SELECT COUNT(*) FROM messages WHERE deleted=0"),
+            "files":count("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL"),
+            "storage_bytes":count("SELECT COALESCE(SUM(length(data)),0) FROM messages"),
+            "quota_bytes":QUOTA,"ftp":FTP.ready,
+            "turn_configured":all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),
+            "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
+    return jsonify(result)
+
+@app.get("/api/admin/users")
+@auth
+def admin_users():
+    if g.role not in ("admin","superadmin"): return fail("Akses admin diperlukan",403)
+    q=txt(request.args.get("q",""),60).lower()
+    try: after=max(0,int(request.args.get("after","0")))
+    except ValueError: raise ValueError("Cursor tidak valid")
+    rows=db().execute("""SELECT id,username,name,role,suspended,seen FROM users
+        WHERE id>? AND (instr(username,?)>0 OR instr(lower(name),?)>0)
+        ORDER BY id LIMIT 51""",(after,q,q)).fetchall()
+    return jsonify(users=[{"id":x["id"],"username":x["username"],"name":x["name"],
+        "role":x["role"],"suspended":bool(x["suspended"]),
+        "online":not x["suspended"] and x["seen"]>now()-20} for x in rows[:50]],
+        next=rows[49]["id"] if len(rows)>50 else None)
+
+@app.post("/api/admin/users/<int:target>")
+@auth
+def admin_action(target):
+    if g.role not in ("admin","superadmin"): return fail("Akses admin diperlukan",403)
+    if not rate("moderate:"+str(g.uid),40,60): return fail("Batas tindakan moderasi",429)
+    x=body();action=x.get("action")
+    if target==g.uid: return fail("Tidak dapat mengubah akun sendiri",403)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        actor=user(g.uid);subject=user(target)
+        if actor["suspended"] or actor["role"] not in ("admin","superadmin") or subject["role"]=="superadmin":
+            c.rollback();return fail("Tindakan tidak diizinkan",403)
+        if actor["role"]=="admin" and subject["role"]!="user":
+            c.rollback();return fail("Admin hanya dapat memoderasi user",403)
+        if action in ("grant_admin","revoke_admin"):
+            if actor["role"]!="superadmin":
+                c.rollback();return fail("Hanya superadmin dapat mengubah role",403)
+            expected="user" if action=="grant_admin" else "admin"
+            new="admin" if action=="grant_admin" else "user"
+            if subject["role"]!=expected or subject["suspended"]:
+                c.rollback();return fail("Role atau status akun tidak sesuai",409)
+            c.execute("UPDATE users SET role=? WHERE id=?",(new,target))
+            detail=expected+" → "+new
+        elif action in ("suspend","activate"):
+            flag=int(action=="suspend")
+            if subject["suspended"]==flag:
+                c.rollback();return fail("Status akun sudah sesuai",409)
+            c.execute("UPDATE users SET suspended=? WHERE id=?",(flag,target))
+            if flag:
+                c.execute("DELETE FROM sessions WHERE user_id=?",(target,))
+                c.execute("UPDATE calls SET state='ended',updated=? WHERE (caller=? OR callee=?) AND state IN ('ringing','accepted')",(now(),target,target))
+            detail="Akun dinonaktifkan" if flag else "Akun diaktifkan"
+        else:
+            c.rollback();return fail("Tindakan tidak dikenal",400)
+        audit(g.uid,target,action,detail);c.commit()
+        return jsonify(ok=True)
+    except: c.rollback();raise
+
+@app.get("/api/admin/audit")
+@auth
+def admin_audit():
+    if g.role not in ("admin","superadmin"): return fail("Akses admin diperlukan",403)
+    sql="""SELECT a.id,a.action,a.detail,a.created,u.username actor,v.username target
+        FROM moderation_audit a JOIN users u ON a.actor=u.id JOIN users v ON a.target=v.id"""
+    if g.role=="admin":
+        rows=db().execute(sql+" WHERE a.actor=? ORDER BY a.id DESC LIMIT 50",(g.uid,)).fetchall()
+    else: rows=db().execute(sql+" ORDER BY a.id DESC LIMIT 50").fetchall()
+    return jsonify(events=[dict(x) for x in rows])
+
 if __name__=="__main__":
     from waitress import serve
     serve(app,host="0.0.0.0",port=int(os.environ.get("PORT","8080")),threads=8,max_request_body_size=MAX+1024*1024)

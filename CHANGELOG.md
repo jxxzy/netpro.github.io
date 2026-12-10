@@ -1,5 +1,10 @@
 # Changelog
 
+## Role dashboards
+- User personal activity dashboard, Admin account moderation, Superadmin role management, system health and audit.
+- Additive SQLite migration, default user role, transactional one-time owner activation, backend authorization and session revocation.
+- Integration and browser regression tests for all three roles.
+
 ## NetPro Messenger
 - Implement real multi-user registration, contacts, private messages, status, profile, media file sharing, reply, reaction, emoji, deletion and view-once.
 - Use real passive FTP inside the server and WebRTC signalling for calls.
