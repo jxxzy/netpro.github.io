@@ -20,7 +20,7 @@ try{
  await a.fill('#search','bimatest');await a.click('#search-form button');await a.locator('#results button').first().click();await a.click('#save-contact');
  await a.click('#profile');await a.getByLabel('Foto profil').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jgZsAAAAASUVORK5CYII=','base64')});await a.getByRole('button',{name:'Unggah foto'}).click();await a.locator('#modal').waitFor({state:'hidden'});
  await a.fill('#text','Halo Bima 😀');await a.click('#send');
- await b.locator('#contacts button').first().click();await b.locator('#messages').getByText('Halo Bima 😀',{exact:true}).waitFor();
+ await b.locator('#contacts button').first().click();await b.locator('#messages p').filter({hasText:/^Halo Bima 😀$/}).waitFor();
  await b.click('#save-contact');await a.click('#stories');await a.getByLabel('Tulis status').fill('Update browser nyata');await a.getByRole('button',{name:'Publikasikan update'}).click();await a.locator('#modal-body').getByRole('button',{name:'Update browser nyata'}).waitFor();await a.click('#modal-close');await b.click('#stories');await b.getByRole('button',{name:'Update browser nyata'}).click();await b.locator('#modal-body').getByText('Update browser nyata',{exact:true}).waitFor();await b.click('#modal-close');
  await b.locator('.bubble').first().getByRole('button',{name:'Reply',exact:true}).click();await b.fill('#text','Balasan nyata');await b.click('#send');await a.locator('#messages').getByText('Balasan nyata',{exact:true}).waitFor();
  await b.locator('.bubble').first().getByRole('button',{name:'Reaction',exact:true}).click();await b.locator('#modal').getByRole('button',{name:'👍',exact:true}).click();await a.locator('#messages').getByText('👍',{exact:true}).waitFor();
@@ -47,7 +47,7 @@ try{
  const groupDownload=b.waitForEvent('download');await groupFile.getByRole('link',{name:'Unduh file'}).click();assert.deepEqual(await readFile(await (await groupDownload).path()),raw);
  await b.click('#group-details');await b.locator('#modal-title').getByText('Info grup · NetPro Study Browser',{exact:true}).waitFor();
  assert.equal(await b.locator('#modal').getByRole('button',{name:'Keluarkan anggota'}).count(),0);await b.click('#modal-close');
- await a.click('#private-tab');await a.locator('#contacts button').first().click();await a.locator('#messages').getByText('Halo Bima 😀',{exact:true}).waitFor();assert.equal(await a.locator('#messages').getByText('Pesan grup nyata',{exact:true}).count(),0);
+ await a.click('#private-tab');await a.locator('#contacts button').first().click();await a.locator('#messages p').filter({hasText:/^Halo Bima 😀$/}).waitFor();assert.equal(await a.locator('#messages').getByText('Pesan grup nyata',{exact:true}).count(),0);
  await a.click('#focus-chat');assert.equal(await a.locator('#workspace').evaluate(n=>n.classList.contains('focus-chat')),true);await a.click('#focus-chat');await a.fill('#inbox-filter','bimatest');assert.ok(await a.locator('#contacts button').count()>0);await a.fill('#inbox-filter','');
  console.log('PASS group conversation, reply, FTP bytes, member permissions and DM isolation');
  await a.click('#dashboard');await a.locator('#dashboard-content').getByRole('button',{name:'Aktivasi Superadmin'}).click();

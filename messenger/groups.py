@@ -75,6 +75,8 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         for uid in ids:
             if not c.execute("SELECT 1 FROM users WHERE id=? AND suspended=0",(uid,)).fetchone():c.rollback();return fail("Anggota tidak tersedia")
         if c.execute("SELECT COUNT(*) FROM group_members WHERE uid=?",(g.uid,)).fetchone()[0]>=100:c.rollback();return fail("Maksimum 100 grup",409)
+        for uid in ids:
+            if c.execute("SELECT COUNT(*) FROM group_members WHERE uid=?",(uid,)).fetchone()[0]>=100:c.rollback();return fail("Batas grup anggota tercapai",409)
         cur=c.execute("INSERT INTO chat_groups(name,description,owner,created) VALUES(?,?,?,?)",(name,desc,g.uid,now()));gid=cur.lastrowid
         c.execute("INSERT INTO group_members(gid,uid,role) VALUES(?,?,'owner')",(gid,g.uid))
         for uid in ids:c.execute("INSERT INTO group_members(gid,uid,role) VALUES(?,?,'member')",(gid,uid))
