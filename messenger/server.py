@@ -7,7 +7,7 @@ from .drive_storage import DriveStorage, DriveError
 from .features import install as install_features
 from .groups import install as install_groups, commit_group
 from .lms import install as install_lms
-from .nvidia_ai import install as install_ai, configured as ai_configured
+from .nvidia_ai import install as install_ai, configured as ai_configured, status as ai_status, probe as ai_probe
 from .push_service import Push
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
@@ -166,7 +166,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,nvidia_ai_configured=ai_configured(),release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -754,7 +754,7 @@ install_features(app,db,auth,user,active_peer,fail,body,txt,integer,rate,now,FTP
 PUSH=Push(app,conn,db,auth,body,fail,token_hash,now,DATA,rate)
 install_groups(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_file,MAX,SAFE_MIME,EMOJI)
 install_lms(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public)
-install_ai(app,auth,body,fail,rate)
+install_ai(app,auth,body,fail,rate,conn,now)
 
 if __name__=="__main__":
     result=provision_accounts()
@@ -762,5 +762,6 @@ if __name__=="__main__":
     if result not in ("not_configured","created","already_provisioned"):
         raise RuntimeError("Deployment account provisioning blocked: "+result)
     if DRIVE.configured:threading.Thread(target=storage_startup,daemon=True).start()
+    if ai_configured():threading.Thread(target=ai_probe,daemon=True).start()
     from waitress import serve
     serve(app,host="0.0.0.0",port=int(os.environ.get("PORT","8080")),threads=8,max_request_body_size=MAX+1024*1024)

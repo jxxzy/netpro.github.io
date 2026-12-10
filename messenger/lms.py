@@ -47,6 +47,7 @@ def install(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public):
         if not asset or asset.endswith("/"):asset+="index.html"
         # Restrict to known public build outputs; never serve DB or server source.
         if not (root/asset).resolve().is_relative_to(root):abort(404)
+        if Path(asset).suffix.lower() in (".html",".htm") and asset not in {route+"index.html" for route in ROUTES}:abort(404)
         if not (root/asset).is_file() and asset.rstrip("/")+"/" in ROUTES:return redirect("/lms/"+asset+"/")
         return send_from_directory(root,asset)
     @app.get("/api/lms/state")
@@ -79,8 +80,8 @@ def install(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public):
     @app.get("/api/lms/announcements")
     @auth
     def lms_announcements():
-        rows=db().execute("""SELECT a.id,a.title,a.content,a.kind,a.route,a.created,u.name author,
-            EXISTS(SELECT 1 FROM lms_reads WHERE uid=? AND aid=a.id) seen FROM lms_announcements a JOIN users u ON u.id=a.author ORDER BY a.id DESC LIMIT 100""",(g.uid,)).fetchall()
+        rows=db().execute("""SELECT a.id,a.title,a.content,a.kind,a.route,a.created,u.name author,(a.author=? OR ?=\'superadmin\') can_delete,
+            EXISTS(SELECT 1 FROM lms_reads WHERE uid=? AND aid=a.id) seen FROM lms_announcements a JOIN users u ON u.id=a.author ORDER BY a.id DESC LIMIT 100""",(g.uid,g.role,g.uid)).fetchall()
         return jsonify(items=[dict(r) for r in rows])
     @app.post("/api/lms/announcements")
     @auth
@@ -99,4 +100,5 @@ def install(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public):
     @auth
     def lms_delete(aid):
         if g.role not in ("admin","superadmin"):return fail("Akses ditolak",403)
-        db().execute("DELETE FROM lms_announcements WHERE id=? AND (author=? OR ?='superadmin')",(aid,g.uid,g.role));db().commit();return jsonify(ok=True)
+        c=db();cur=c.execute("DELETE FROM lms_announcements WHERE id=? AND (author=? OR ?='superadmin')",(aid,g.uid,g.role));c.commit()
+        return jsonify(ok=True) if cur.rowcount else fail("Pengumuman tidak tersedia atau bukan milik Anda",404)

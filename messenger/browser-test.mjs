@@ -68,6 +68,17 @@ try{
  await userRow.getByRole('button',{name:'Jadikan Admin'}).waitFor();
  await b.click('#dashboard');await b.locator('#dashboard-title').getByText('Dashboard User',{exact:true}).waitFor();
  console.log('PASS three role dashboards, owner bootstrap, promotion, revocation, privilege visibility');
+ await a.goto(base+'lms/pertemuan-01/');await a.locator('#lms-sync-status').getByText(/Tersinkron/).waitFor();
+ await a.click('#complete');await a.locator('#lms-sync-status').getByText(/Tersinkron/).waitFor();
+ await a.reload();await a.locator('#complete').getByText(/Selesai/).waitFor();
+ await b.goto(base+'lms/pertemuan-01/');await b.locator('#lms-sync-status').getByText(/Tersinkron/).waitFor();
+ assert.match(await b.locator('#complete').textContent(),/Tandai sudah dipelajari/);
+ await a.getByRole('button',{name:'Bagikan materi',exact:true}).click();
+ await a.locator('#modal-title').getByText('Bagikan materi LMS',{exact:true}).waitFor();
+ await a.locator('#modal-body').getByRole('button',{name:'Pribadi · BIMATEST'}).click();
+ await b.goto(base);await b.locator('#contacts button').first().click();
+ await b.locator('#messages').getByRole('link',{name:'Buka materi LMS · pertemuan-01/'}).waitFor();
+ console.log('PASS shared LMS session, account-isolated progress and lesson link delivery');
  assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Mobile overflow');
  assert.deepEqual(errors,[]);
  console.log('PASS two independent browser accounts, DM, reply, reaction, FTP file bytes, one-view, real WebRTC audio/video tracks using virtual devices');

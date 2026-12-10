@@ -152,11 +152,15 @@ class MessengerTest(unittest.TestCase):
             self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"Apa TCP?"},headers=H).status_code,503)
         response=Mock();response.status_code=200;response.json.return_value={"choices":[{"message":{"content":"TCP merupakan protokol transport."}}]}
         with patch.dict(os.environ,{"NETPRO_NVIDIA_API_KEY":"test-only"}),patch("messenger.nvidia_ai.requests.post",return_value=response) as mocked:
-            self.assertIn("TCP",self.post(self.a,"ai/chat",{"prompt":"Apa TCP?","topic":"pertemuan-01"})["answer"])
+            self.assertIn("TCP",self.post(self.a,"ai/chat",{"prompt":"Apa TCP?","topic":"pertemuan-01","consent":True})["answer"])
             self.assertEqual(mocked.call_args.args[0],"https://integrate.api.nvidia.com/v1/chat/completions")
             self.assertEqual(len(mocked.call_args.kwargs["json"]["messages"]),2)
+            self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"TCP"},headers=H).status_code,400)
+            self.assertTrue(self.post(self.a,"ai/chat",{"prompt":"TCP socket","consent":True})["sources"])
+            from messenger.nvidia_ai import probe,PROBE
+            probe();self.assertEqual(PROBE["state"],"pass")
             self.assertNotIn("Halo Bima",str(mocked.call_args.kwargs["json"]))
-            self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"X","topic":"../private"},headers=H).status_code,400)
+            self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"X","topic":"../private","consent":True},headers=H).status_code,400)
         # Role migration, self dashboard, one-time owner claim and strict RBAC.
         os.environ["NETPRO_SETUP_TOKEN"]="test-only-setup-secret-long-enough-1234"
         self.assertEqual(self.a.get("/api/me").json["user"]["role"],"user")
