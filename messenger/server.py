@@ -52,6 +52,7 @@ with conn() as c:
         target INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, detail TEXT NOT NULL,
         created INTEGER NOT NULL)""")
     c.execute("CREATE INDEX IF NOT EXISTS audit_actor ON moderation_audit(actor,id)")
+    c.execute("CREATE TABLE IF NOT EXISTS deployment_provisioning (key TEXT PRIMARY KEY, created INTEGER NOT NULL)")
     c.commit()
 def db():
     if "db" not in g: g.db=conn()
@@ -83,7 +84,7 @@ def user(i):
     return row
 def self_info(row):
     return {**public(row),"role":row["role"],
-            "setup_available":bool(os.environ.get("NETPRO_SETUP_TOKEN")) and not db().execute("SELECT 1 FROM users WHERE role='superadmin'").fetchone()}
+            "setup_available":bool(os.environ.get("NETPRO_SETUP_TOKEN")) and not os.environ.get("NETPRO_OWNER_USERNAME") and not db().execute("SELECT 1 FROM users WHERE role='superadmin'").fetchone()}
 def active_peer(i):
     row=user(i)
     if row["suspended"]: raise ValueError("Akun tujuan dinonaktifkan")
@@ -426,6 +427,7 @@ def audit(actor,target,action,detail):
 @auth
 def setup_superadmin():
     if not rate("setup:"+str(g.uid),5,600): return fail("Batas percobaan setup tercapai",429)
+    if os.environ.get("NETPRO_OWNER_USERNAME"): return fail("Aktivasi manual tidak tersedia untuk deployment ini",403)
     secret=os.environ.get("NETPRO_SETUP_TOKEN","")
     given=body().get("token")
     if len(secret)<32 or not isinstance(given,str) or len(given)>256 or not secrets.compare_digest(secret.encode(),given.encode()):
@@ -542,6 +544,64 @@ def admin_audit():
     else: rows=db().execute(sql+" ORDER BY a.id DESC LIMIT 50").fetchall()
     return jsonify(events=[dict(x) for x in rows])
 
+def provision_accounts():
+    """Create deployment-specified accounts once, atomically. Never overwrite existing users or regrant roles."""
+    configs=[]
+    for prefix,role in (("OWNER","superadmin"),("ADMIN","admin")):
+        username=os.environ.get("NETPRO_"+prefix+"_USERNAME","").strip().lower()
+        digest=os.environ.get("NETPRO_"+prefix+"_PASSWORD_HASH","")
+        if not username and not digest:
+            continue
+        if not re.fullmatch(r"[a-z0-9_]{3,24}",username) or not re.fullmatch(r"scrypt:32768:8:1\$[A-Za-z0-9]{16,64}\$[0-9a-f]{128}",digest):
+            raise RuntimeError("Invalid deployment account configuration")
+        configs.append((username,digest,role))
+    if not configs: return "not_configured"
+    if len({x[0] for x in configs})!=len(configs): raise RuntimeError("Deployment usernames must differ")
+    with conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if c.execute("SELECT 1 FROM deployment_provisioning WHERE key='initial_accounts_v1'").fetchone():
+            return "already_provisioned"
+        owner=c.execute("SELECT id FROM users WHERE role='superadmin'").fetchone()
+        for name,_,role in configs:
+            if c.execute("SELECT 1 FROM users WHERE username=?",(name,)).fetchone():
+                return "username_conflict"
+            if role=="superadmin" and owner:
+                return "another_owner_exists"
+        if not owner and not any(role=="superadmin" for _,_,role in configs):
+            return "owner_required"
+        actor=owner["id"] if owner else None
+        for name,digest,role in configs:
+            cur=c.execute("INSERT INTO users(username,password,name,role) VALUES(?,?,?,?)",(name,digest,name.upper(),role))
+            uid=cur.lastrowid
+            if role=="superadmin": actor=uid
+            c.execute("INSERT INTO moderation_audit(actor,target,action,detail,created) VALUES(?,?,?,?,?)",
+                (actor,uid,"bootstrap","Deployment account: "+role,now()))
+        c.execute("INSERT INTO deployment_provisioning VALUES('initial_accounts_v1',?)",(now(),))
+        c.commit()
+        return "created"
+
+@app.post("/api/password")
+@auth
+def change_password():
+    if not rate("password:"+str(g.uid),5,600): return fail("Batas percobaan tercapai",429)
+    x=body();old=x.get("current");new=x.get("password")
+    if not isinstance(old,str) or not isinstance(new,str) or len(old)>128 or not 12<=len(new)<=128:
+        return fail("Password baru 12–128 karakter")
+    row=user(g.uid)
+    if not check_password_hash(row["password"],old): return fail("Password lama salah",403)
+    new_hash=generate_password_hash(new)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    if user(g.uid)["password"]!=row["password"] or user(g.uid)["suspended"]:
+        c.rollback();return fail("Akun berubah, coba lagi",409)
+    c.execute("UPDATE users SET password=? WHERE id=?",(new_hash,g.uid))
+    c.execute("DELETE FROM sessions WHERE user_id=? AND token!=?",(g.uid,token_hash(request.cookies["np_session"])))
+    c.commit()
+    return jsonify(ok=True)
+
 if __name__=="__main__":
+    result=provision_accounts()
+    print("Deployment account provisioning:",result,flush=True)
+    if result not in ("not_configured","created","already_provisioned"):
+        raise RuntimeError("Deployment account provisioning blocked: "+result)
     from waitress import serve
     serve(app,host="0.0.0.0",port=int(os.environ.get("PORT","8080")),threads=8,max_request_body_size=MAX+1024*1024)

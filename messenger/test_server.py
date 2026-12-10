@@ -95,4 +95,30 @@ class MessengerTest(unittest.TestCase):
         self.post(self.a,"admin/users/"+str(self.bid),{"action":"revoke_admin"})
         self.assertEqual(self.b.get("/api/admin/users").status_code,403)
         self.assertEqual(self.c.get("/api/messages?peer="+str(self.aid)).json["messages"],[])
+        # Test one-time deployment provisioning after completing the role-claim fixtures.
+        from messenger import server
+        from werkzeug.security import generate_password_hash
+        keys=["NETPRO_OWNER_USERNAME","NETPRO_OWNER_PASSWORD_HASH","NETPRO_ADMIN_USERNAME","NETPRO_ADMIN_PASSWORD_HASH"]
+        saved={k:os.environ.get(k) for k in keys}
+        try:
+            os.environ.update(dict(zip(keys,["owner_test",generate_password_hash("test-owner-password"),"admin_test",generate_password_hash("test-admin-password")])))
+            self.assertEqual(server.provision_accounts(),"another_owner_exists")
+            with server.conn() as c:
+                c.execute("UPDATE users SET role='user' WHERE role='superadmin'")
+            self.assertEqual(server.provision_accounts(),"created")
+            self.assertEqual(server.provision_accounts(),"already_provisioned")
+            owner=app.test_client();admin=app.test_client()
+            self.assertEqual(self.post(owner,"login",{"username":"owner_test","password":"test-owner-password"})["user"]["role"],"superadmin")
+            self.assertEqual(self.post(admin,"login",{"username":"admin_test","password":"test-admin-password"})["user"]["role"],"admin")
+            aid=admin.get("/api/me").json["user"]["id"]
+            self.post(owner,"admin/users/"+str(aid),{"action":"revoke_admin"})
+            self.assertEqual(server.provision_accounts(),"already_provisioned")
+            self.assertEqual(admin.get("/api/me").json["user"]["role"],"user")
+            self.post(owner,"password",{"current":"test-owner-password","password":"replacement-password-123"})
+            self.assertEqual(app.test_client().post("/api/login",json={"username":"owner_test","password":"test-owner-password"},headers=H).status_code,401)
+            self.assertEqual(self.post(app.test_client(),"login",{"username":"owner_test","password":"replacement-password-123"})["user"]["role"],"superadmin")
+        finally:
+            for k,v in saved.items():
+                if v is None: os.environ.pop(k,None)
+                else: os.environ[k]=v
 if __name__=="__main__": unittest.main()
