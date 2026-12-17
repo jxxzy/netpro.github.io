@@ -106,6 +106,13 @@ class MessengerTest(unittest.TestCase):
             self.assertEqual(self.c.post("/api/calls/"+call+"/heartbeat",json={},headers=H).status_code,400)
             self.post(self.a,"signals/"+call,{"type":"offer","payload":{"type":"offer","sdp":"test"}})
             self.assertEqual(self.b.get("/api/signals/"+call).json["signals"][0]["type"],"offer")
+            for _ in range(20):
+                duplicate=self.post(self.a,"signals/"+call,{"type":"offer","payload":{"type":"offer","sdp":"test"}})
+                self.assertTrue(duplicate["duplicate"])
+            self.assertEqual(len(self.b.get("/api/signals/"+call).json["signals"]),1)
+            self.assertEqual(self.b.post("/api/signals/"+call,json={"type":"offer","payload":{"type":"offer","sdp":"test"}},headers=H).status_code,403)
+            self.assertEqual(self.a.post("/api/signals/"+call,json={"type":"answer","payload":{"type":"answer","sdp":"test"}},headers=H).status_code,403)
+
             self.assertEqual(self.c.get("/api/signals/"+call).status_code,400)
             self.post(self.b,"signals/"+call,{"type":"answer","payload":{"type":"answer","sdp":"test"}})
             self.post(self.a,"calls/"+call,{"action":"end"})
