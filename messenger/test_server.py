@@ -140,6 +140,12 @@ class MessengerTest(unittest.TestCase):
         self.assertTrue(any(x["ok"] for x in TCP.stats()["events"]))
         self.assertTrue(any(x["stor_bytes"]==len(raw) and x["retr_bytes"]==len(raw) and x["ok"] for x in FTP.events))
         self.assertEqual(self.a.get("/api/admin/network").status_code,403)
+        for endpoint in ("admin/users","admin/audit","admin/network"):
+            self.assertEqual(self.a.get("/api/"+endpoint).status_code,403)
+            self.assertEqual(app.test_client().get("/api/"+endpoint).status_code,401)
+        for endpoint in ("admin/storage/verify","admin/storage/migrate","admin/storage/self-test","admin/users/"+str(self.bid)):
+            self.assertEqual(self.a.post("/api/"+endpoint,json={"action":"grant_admin"},headers=H).status_code,403)
+
         self.assertEqual(self.a.get("/api/push/key").status_code,200)
         self.assertEqual(self.a.post("/api/push/subscribe",json={"endpoint":"https://localhost/test","keys":{}},headers=H).status_code,400)
         self.assertEqual(app.test_client().get("/api/push/key").status_code,401)
