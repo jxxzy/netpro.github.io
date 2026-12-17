@@ -443,6 +443,9 @@ def reaction(mid):
 def turn_configured():
     return all(os.environ.get(k) for k in ("CLOUDFLARE_TURN_KEY_ID","CLOUDFLARE_TURN_API_TOKEN")) or all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD"))
 
+_turn_cache={}
+_turn_cache_lock=threading.Lock()
+
 @app.get("/api/ice")
 @auth
 def ice():
@@ -452,9 +455,19 @@ def ice():
     token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","")
     provider="stun"
     turn_error="not_configured"
-    if re.fullmatch(r"[a-fA-F0-9]{32}",key) and token:
+    cache_key=(g.uid,key,hashlib.sha256(token.encode()).hexdigest())
+    with _turn_cache_lock:
+        current=time.monotonic()
+        for k,v in list(_turn_cache.items()):
+            if v[0]<=current: _turn_cache.pop(k,None)
+        cached=_turn_cache.get(cache_key)
+    if cached:
+        servers=cached[1]
+        provider="cloudflare"
+        turn_error=None
+    elif re.fullmatch(r"[a-fA-F0-9]{32}",key) and token:
         try:
-            req=Request("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",data=b'{"ttl":86400}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+            req=Request("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",data=b'{"ttl":3600}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
             with urlopen(req,timeout=8) as response:
                 result=json.loads(response.read(65536))
             relay=[]
@@ -470,6 +483,7 @@ def ice():
                 if not urls: continue
                 entry={"urls":urls}
                 if any(u.startswith(("turn:","turns:")) for u in urls):
+                    if not all(isinstance(item.get(k),str) and item[k].strip() for k in ("username","credential")): continue
                     entry.update(username=item["username"],credential=item["credential"])
                     relay.append(entry)
                 else: relay.append(entry)
@@ -477,6 +491,9 @@ def ice():
             servers=relay
             provider="cloudflare"
             turn_error=None
+            with _turn_cache_lock:
+                if len(_turn_cache)>=512: _turn_cache.pop(next(iter(_turn_cache)),None)
+                _turn_cache[cache_key]=(time.monotonic()+2700,servers)
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             turn_error="credential_generation_failed"
             app.logger.warning("Cloudflare TURN credential generation failed: %s (HTTP status %s)",type(exc).__name__,getattr(exc,"code","n/a"))
