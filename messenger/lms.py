@@ -47,7 +47,7 @@ def install(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public):
         if not asset or asset.endswith("/"):asset+="index.html"
         # Restrict to known public build outputs; never serve DB or server source.
         if not (root/asset).resolve().is_relative_to(root):abort(404)
-        if Path(asset).suffix.lower() in (".html",".htm") and asset not in {route+"index.html" for route in ROUTES}:abort(404)
+        if Path(asset).suffix.lower() in (".html",".htm") and asset not in ({route+"index.html" for route in ROUTES}|{"privacy.html","terms.html"}):abort(404)
         if not (root/asset).is_file() and asset.rstrip("/")+"/" in ROUTES:return redirect("/lms/"+asset+"/")
         return send_from_directory(root,asset)
     @app.get("/api/lms/state")
