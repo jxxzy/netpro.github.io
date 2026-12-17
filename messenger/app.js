@@ -112,6 +112,27 @@ async function inspectCallTransport(active){
  if(pair&&active===pc){const local=stats.get(pair.localCandidateId),remote=stats.get(pair.remoteCandidateId);console.info('NetPro selected transport',{local:local?.candidateType,remote:remote?.candidateType,protocol:local?.protocol,relayProtocol:local?.relayProtocol});}
  }catch{}
 }
+const mediaSamples=new WeakMap();
+async function sampleCallMedia(active){
+ try{
+  const t=Date.now(),previous=mediaSamples.get(active);
+  if(previous&&t-previous.at<10000)return;
+  const stats=await active.getStats();if(active!==pc)return;
+  let sent=0,received=0,lost=0,packets=0,rtt=null;
+  stats.forEach(x=>{
+   if(x.type==='outbound-rtp'&&!x.isRemote)sent+=x.bytesSent||0;
+   if(x.type==='inbound-rtp'&&!x.isRemote){received+=x.bytesReceived||0;lost+=Math.max(0,x.packetsLost||0);packets+=x.packetsReceived||0}
+   if(x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded'&&Number.isFinite(x.currentRoundTripTime))rtt=Math.round(x.currentRoundTripTime*1000);
+  });
+  mediaSamples.set(active,{at:t,sent,received,lost,packets});
+  if(previous&&active.connectionState==='connected'){
+   const seconds=(t-previous.at)/1000,rx=Math.max(0,received-previous.received),tx=Math.max(0,sent-previous.sent),drop=Math.max(0,lost-previous.lost),ok=Math.max(0,packets-previous.packets);
+   const loss=drop+ok?Math.round(1000*drop/(drop+ok))/10:0;
+   console.info('NetPro media quality',{rxKbps:Math.round(rx*8/seconds/1000),txKbps:Math.round(tx*8/seconds/1000),lossPercent:loss,rttMs:rtt});
+   $('call-state').textContent=rx===0?'Terhubung · belum menerima media': 'Panggilan terhubung'+(rtt===null?'':' · '+rtt+' ms')+(loss>=5?' · jaringan tidak stabil':'');
+  }
+ }catch{}
+}
 async function recoverPrivateICE(){
  if(!pc||!call||call.state!=='accepted'||call.caller!==me?.id)return;
  const active=pc,cid=call.id,t=Date.now();
@@ -132,7 +153,7 @@ async function recoverPrivateICE(){
   $('call-state').textContent='Memulihkan koneksi…';
  }catch(e){if(pc===active&&active.signalingState==='have-local-offer')try{await active.setLocalDescription({type:'rollback'})}catch{};report(e)}
 }
-async function tickCalls(){if(callPoll||callBusy||!me||meshCall||meshBusy)return;callPoll=true;try{const r=await api('calls');if(!me)return;if(!call){const c=r.calls.find(c=>c.state==='ringing'&&c.callee===me.id);if(c){showCall(c,true);notify('Panggilan masuk',c.kind==='video'?'Video call':'Telepon')}}else{const c=r.calls.find(x=>x.id===call.id);if(!c||c.state==='ended'){resetCall();notice('Panggilan berakhir')}else{call=c;if(c.state==='accepted'&&pc&&Date.now()-lastHeartbeat>15000){await post('calls/'+c.id+'/heartbeat',{});lastHeartbeat=Date.now()}if(pc){await handleSignals();if(c.state==='accepted'&&pc.connectionState!=='connected'){iceConnectAt=iceConnectAt||Date.now();await recoverPrivateICE();if(Date.now()-iceConnectAt>60000)$('call-state').textContent='Koneksi belum berhasil ('+iceProvider+'). Akhiri panggilan dan coba lagi.'}}}}}catch(e){report(e)}finally{callPoll=false}}
+async function tickCalls(){if(callPoll||callBusy||!me||meshCall||meshBusy)return;callPoll=true;try{const r=await api('calls');if(!me)return;if(!call){const c=r.calls.find(c=>c.state==='ringing'&&c.callee===me.id);if(c){showCall(c,true);notify('Panggilan masuk',c.kind==='video'?'Video call':'Telepon')}}else{const c=r.calls.find(x=>x.id===call.id);if(!c||c.state==='ended'){resetCall();notice('Panggilan berakhir')}else{call=c;if(c.state==='accepted'&&pc&&Date.now()-lastHeartbeat>15000){await post('calls/'+c.id+'/heartbeat',{});lastHeartbeat=Date.now()}if(pc){await handleSignals();if(c.state==='accepted'&&pc?.connectionState==='connected')await sampleCallMedia(pc);if(c.state==='accepted'&&pc&&pc.connectionState!=='connected'){iceConnectAt=iceConnectAt||Date.now();await recoverPrivateICE();if(Date.now()-iceConnectAt>60000)$('call-state').textContent='Koneksi belum berhasil ('+iceProvider+'). Akhiri panggilan dan coba lagi.'}}}}}catch(e){report(e)}finally{callPoll=false}}
 async function pollCallTransport(){if(!me)return;if(!groupPollBusy){groupPollBusy=true;tickGroupCalls().catch(report).finally(()=>{groupPollBusy=false})}await tickCalls()}
 async function tick(){if(polling||!me)return;polling=true;try{await loadContacts();await loadMessages();await loadGroups();await loadGroupMessages();$('connection').textContent='Terhubung'}catch(e){$('connection').textContent='Koneksi terganggu';report(e)}finally{polling=false}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
