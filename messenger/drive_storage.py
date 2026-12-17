@@ -10,7 +10,7 @@ class DriveError(RuntimeError):
 
 class DriveStorage:
     def __init__(self,conn):
-        self.conn=conn;self.lock=threading.RLock();self.token=None;self.exp=0;self.checked=0
+        self.conn=conn;self.lock=threading.RLock();self.token=None;self.exp=0;self.checked=0;self.auth_retry_at=0;self.auth_error=None
         self.folder=os.environ.get("NETPRO_DRIVE_FOLDER_ID","")
         self.client=os.environ.get("NETPRO_DRIVE_CLIENT_ID","")
         self.secret=os.environ.get("NETPRO_DRIVE_CLIENT_SECRET","")
@@ -51,14 +51,19 @@ class DriveStorage:
         if not self.configured:raise DriveError("OAuth Google Drive belum dikonfigurasi","not_configured")
         with self.lock:
             if self.token and self.exp>time.time()+60:return self.token
+            if self.auth_error and time.monotonic()<self.auth_retry_at:
+                raise DriveError("OAuth Google Drive gagal: "+self.auth_error[6:],self.auth_error)
             try:
                 res=requests.post("https://oauth2.googleapis.com/token",data={"client_id":self.client,"client_secret":self.secret,"refresh_token":self.refresh,"grant_type":"refresh_token"},timeout=15,allow_redirects=False)
                 if res.status_code!=200:
                     try:kind=res.json().get("error")
                     except ValueError:kind=None
                     safe=kind if kind in ("invalid_grant","invalid_client","unauthorized_client","invalid_scope","access_denied") else "http_"+str(res.status_code)
+                    if safe in ("invalid_grant","invalid_client","unauthorized_client","invalid_scope","access_denied"):
+                        # Fail closed while avoiding repeated invalid refreshes from worker and requests.
+                        self.auth_error="oauth_"+safe;self.auth_retry_at=time.monotonic()+60
                     raise DriveError("OAuth Google Drive gagal: "+safe,"oauth_"+safe)
-                j=res.json();self.token=j["access_token"];self.exp=time.time()+int(j.get("expires_in",3600));return self.token
+                j=res.json();self.token=j["access_token"];self.exp=time.time()+int(j.get("expires_in",3600));self.auth_error=None;self.auth_retry_at=0;return self.token
             except (requests.RequestException,ValueError,KeyError):raise DriveError("OAuth Google Drive tidak tersedia","oauth_unavailable") from None
     def request(self,method,path,**kw):
         headers=kw.pop("headers",{});headers["Authorization"]="Bearer "+self.access()
