@@ -169,7 +169,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,group_calls=True,lms=True,turn_configured=all(bool(os.environ.get(k)) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,group_calls=True,lms=True,turn_configured=turn_configured(),nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -440,13 +440,44 @@ def reaction(mid):
     elif isinstance(emoji,str) and emoji in EMOJI: db().execute("INSERT INTO reactions VALUES(?,?,?) ON CONFLICT(message,user) DO UPDATE SET emoji=excluded.emoji",(mid,g.uid,emoji))
     else: raise ValueError("Reaction tidak valid")
     db().commit();return jsonify(ok=True)
+def turn_configured():
+    return all(os.environ.get(k) for k in ("CLOUDFLARE_TURN_KEY_ID","CLOUDFLARE_TURN_API_TOKEN")) or all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD"))
+
 @app.get("/api/ice")
 @auth
 def ice():
+    from urllib.request import Request, urlopen
     servers=[{"urls":"stun:stun.l.google.com:19302"}]
-    if os.environ.get("TURN_URL") and os.environ.get("TURN_USERNAME") and os.environ.get("TURN_PASSWORD"):
+    key=os.environ.get("CLOUDFLARE_TURN_KEY_ID","")
+    token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","")
+    provider="stun"
+    if re.fullmatch(r"[a-fA-F0-9]{32}",key) and token:
+        try:
+            req=Request("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",data=b'{"ttl":86400}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+            with urlopen(req,timeout=8) as response:
+                result=json.loads(response.read(65536))
+            relay=[]
+            for item in result["iceServers"]:
+                urls=item["urls"]
+                if isinstance(urls,str): urls=[urls]
+                urls=[u for u in urls if isinstance(u,str) and not re.search(r":53(?:\\?|$)",u)]
+                if not urls: continue
+                entry={"urls":urls}
+                if any(u.startswith(("turn:","turns:")) for u in urls):
+                    entry.update(username=item["username"],credential=item["credential"])
+                    relay.append(entry)
+                else: relay.append(entry)
+            if not any("credential" in x for x in relay): raise ValueError("No TURN relay")
+            servers=relay
+            provider="cloudflare"
+        except (OSError,ValueError,KeyError,TypeError):
+            app.logger.warning("Cloudflare TURN credential generation failed")
+    if provider=="stun" and all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")):
         servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
-    return jsonify(iceServers=servers,turn=len(servers)>1)
+        provider="static"
+    response=jsonify(iceServers=servers,turn=provider!="stun",provider=provider)
+    response.headers["Cache-Control"]="no-store"
+    return response
 def expire_calls():
     c=db();t=now()
     c.execute("""UPDATE calls SET end_reason=CASE WHEN state='ringing' THEN 'missed' ELSE 'timeout' END,state='ended',updated=?
@@ -586,7 +617,7 @@ def dashboard():
             "files":count("SELECT COUNT(*) FROM messages WHERE data IS NOT NULL OR drive_id IS NOT NULL"),
             "storage_bytes":count("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages)+(SELECT COALESCE(SUM(size),0) FROM profile_media)+(SELECT COALESCE(SUM(file_size),0) FROM group_messages WHERE deleted=0)"),
             "quota_bytes":QUOTA,"ftp":FTP.ready,"tcp":TCP.stats()["online"],"drive":DRIVE.status(),
-            "turn_configured":all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),
+            "turn_configured":turn_configured(),
             "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
     return jsonify(result)
 
