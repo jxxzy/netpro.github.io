@@ -326,6 +326,34 @@ async function probeTurnAllocation(server,url){
  }catch(e){return {ok:false,error:e.name}}
  finally{clearTimeout(timer);active.close()}
 }
+async function probeTurnTransfer(server,url){
+ const config={iceServers:[{...server,urls:[url]}],iceTransportPolicy:'relay'};
+ const a=new RTCPeerConnection(config),b=new RTCPeerConnection(config);
+ let timer;
+ const gather=async(peer)=>{
+  if(peer.iceGatheringState==='complete')return;
+  await new Promise(resolve=>{const done=()=>{if(peer.iceGatheringState==='complete'){peer.removeEventListener('icegatheringstatechange',done);resolve()}};peer.addEventListener('icegatheringstatechange',done);done()});
+ };
+ try{
+  const work=async()=>{
+   const channel=a.createDataChannel('relay-test'),nonce=String(Math.random());
+   const echo=new Promise((resolve,reject)=>{
+    b.ondatachannel=e=>{e.channel.onmessage=m=>e.channel.send(m.data)};
+    channel.onopen=()=>channel.send(nonce);
+    channel.onmessage=e=>resolve({ok:e.data===nonce});
+    channel.onerror=()=>reject(Error('Data channel failed'));
+   });
+   echo.catch(()=>{});
+   await a.setLocalDescription(await a.createOffer());await gather(a);
+   await b.setRemoteDescription(a.localDescription);
+   await b.setLocalDescription(await b.createAnswer());await gather(b);
+   await a.setRemoteDescription(b.localDescription);
+   return await echo;
+  };
+  return await Promise.race([work(),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,timeout:true}),25000)})]);
+ }catch(e){return {ok:false,error:e.name}}
+ finally{clearTimeout(timer);a.close();b.close()}
+}
 async function runTurnDiagnostics(){
  const cfg=await api('ice');
  if(!cfg.turn)return {provider:cfg.provider,error:cfg.turn_error,results:[]};
@@ -336,12 +364,13 @@ async function runTurnDiagnostics(){
   }
  }
  const results=await Promise.all(targets.slice(0,12).map(async ({server,url})=>({protocol:url.startsWith('turns:')?'TLS':url.includes('transport=tcp')?'TCP':'UDP',endpoint:url,...await probeTurnAllocation(server,url)})));
+ for(let i=0;i<results.length;i++){if(results[i].ok){results[i].transfer=await probeTurnTransfer(targets[i].server,targets[i].url)}}
  return {provider:cfg.provider,results};
 }
 api('me').then(async x=>{
  showWorkspace(x.user);
  if(new URLSearchParams(location.search).get('turn-diagnostics')==='1'){
-  try{const result=await runTurnDiagnostics();console.table(result.results);notice('TURN '+result.provider+': '+result.results.filter(r=>r.ok).length+'/'+result.results.length+' alokasi berhasil'+(result.error?' · '+result.error:''))}
+  try{const result=await runTurnDiagnostics();console.table(result.results);notice('TURN '+result.provider+': '+result.results.filter(r=>r.ok).length+'/'+result.results.length+' alokasi berhasil · '+result.results.filter(r=>r.transfer?.ok).length+' transfer relay berhasil'+(result.error?' · '+result.error:''))}
   catch(e){notice('Diagnostik TURN gagal: '+e.message)}
  }
 }).catch(()=>showAuth());
