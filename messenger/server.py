@@ -466,6 +466,11 @@ def ice():
         provider="cloudflare"
         turn_error=None
     elif re.fullmatch(r"[a-fA-F0-9]{32}",key) and token:
+        if not rate("turn-credential:"+str(g.uid),8,60):
+            response=jsonify(iceServers=servers,turn=False,provider="stun",turn_error="credential_rate_limited")
+            response.headers["Cache-Control"]="no-store"
+            response.headers["Retry-After"]="60"
+            return response,429
         try:
             req=Request("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",data=b'{"ttl":3600}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
             with urlopen(req,timeout=8) as response:
