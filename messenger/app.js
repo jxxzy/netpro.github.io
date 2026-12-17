@@ -112,6 +112,24 @@ async function inspectCallTransport(active){
  if(pair&&active===pc){const local=stats.get(pair.localCandidateId),remote=stats.get(pair.remoteCandidateId);console.info('NetPro selected transport',{local:local?.candidateType,remote:remote?.candidateType,protocol:local?.protocol,relayProtocol:local?.relayProtocol});}
  }catch{}
 }
+const videoQualityState=new WeakMap();
+async function adaptVideoQuality(active,loss,rtt){
+ const state=videoQualityState.get(active)||{level:1,good:0,bad:0};
+ const poor=loss>=5||(rtt!==null&&rtt>=450),good=loss<2&&rtt!==null&&rtt<200;
+ state.bad=poor?state.bad+1:0;state.good=good?state.good+1:0;
+ const next=state.bad>=2?Math.max(0,state.level-1):state.good>=3?Math.min(2,state.level+1):state.level;
+ videoQualityState.set(active,state);
+ if(next===state.level&&state.applied)return;
+ const profiles=[{maxBitrate:250000,maxFramerate:15,scaleResolutionDownBy:2},{maxBitrate:700000,maxFramerate:24,scaleResolutionDownBy:1.5},{maxBitrate:1500000,maxFramerate:30,scaleResolutionDownBy:1}];
+ let applied=false;
+ for(const sender of active.getSenders()){
+  if(sender.track?.kind!=='video')continue;
+  try{const params=sender.getParameters();if(!params.encodings?.length)continue;
+   Object.assign(params.encodings[0],profiles[next]);await sender.setParameters(params);applied=true;
+  }catch(err){console.warn('NetPro adaptive video unsupported',err.name)}
+ }
+ if(applied){state.level=next;state.applied=true;state.good=0;state.bad=0}
+}
 const mediaSamples=new WeakMap();
 async function sampleCallMedia(active){
  try{
@@ -128,6 +146,8 @@ async function sampleCallMedia(active){
   if(previous&&active.connectionState==='connected'){
    const seconds=(t-previous.at)/1000,rx=Math.max(0,received-previous.received),tx=Math.max(0,sent-previous.sent),drop=Math.max(0,lost-previous.lost),ok=Math.max(0,packets-previous.packets);
    const loss=drop+ok?Math.round(1000*drop/(drop+ok))/10:0;
+   await adaptVideoQuality(active,loss,rtt);
+   if(active!==pc)return;
    console.info('NetPro media quality',{rxKbps:Math.round(rx*8/seconds/1000),txKbps:Math.round(tx*8/seconds/1000),lossPercent:loss,rttMs:rtt});
    $('call-state').textContent=rx===0?'Terhubung · belum menerima media': 'Panggilan terhubung'+(rtt===null?'':' · '+rtt+' ms')+(loss>=5?' · jaringan tidak stabil':'');
   }
