@@ -27,6 +27,32 @@ class MessengerTest(unittest.TestCase):
         self.assertLess(r.status_code,300,r.get_json())
         return r.json
     def test_all(self):
+        # TURN regression: authentication, provider parsing, per-user cache and fallback.
+        from unittest.mock import patch, MagicMock
+        import json
+        from messenger.server import _turn_cache
+        self.assertEqual(app.test_client().get("/api/ice").status_code,401)
+        fake={"iceServers":[{"urls":["turn:relay.example:3478","turn:relay.example:53?transport=udp"],"username":"temporary","credential":"temporary-secret"}]}
+        response=MagicMock()
+        response.__enter__.return_value.read.return_value=json.dumps(fake).encode()
+        with patch.dict(os.environ,{"CLOUDFLARE_TURN_KEY_ID":"a"*32,"CLOUDFLARE_TURN_API_TOKEN":"test-token"}),patch("urllib.request.urlopen",return_value=response) as upstream:
+            _turn_cache.clear()
+            first=self.a.get("/api/ice")
+            self.assertEqual(first.status_code,200)
+            self.assertEqual(first.json["provider"],"cloudflare")
+            self.assertEqual(first.headers["Cache-Control"],"no-store")
+            self.assertEqual(first.json["iceServers"][0]["urls"],["turn:relay.example:3478"])
+            self.assertEqual(self.a.get("/api/ice").json,first.json)
+            self.assertEqual(upstream.call_count,1)
+            self.assertEqual(self.b.get("/api/ice").status_code,200)
+            self.assertEqual(upstream.call_count,2)
+            _turn_cache.clear()
+            upstream.side_effect=OSError("offline")
+            with patch.dict(os.environ,{"TURN_URL":"","TURN_USERNAME":"","TURN_PASSWORD":""}):
+                failed=self.a.get("/api/ice").json
+                self.assertFalse(failed["turn"])
+                self.assertEqual(failed["turn_error"],"credential_generation_failed")
+        _turn_cache.clear()
         self.assertTrue(FTP.ready)
         self.assertEqual(app.test_client().get("/api/me").status_code,401)
         self.assertEqual(self.a.post("/api/profile",json={"name":"X"}).status_code,403)
