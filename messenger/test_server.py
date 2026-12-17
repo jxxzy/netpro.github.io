@@ -149,6 +149,18 @@ class MessengerTest(unittest.TestCase):
         self.post(self.b,prefix+"/manage",{"action":"remove","uid":self.cid})
         self.assertEqual(self.c.get("/api/"+prefix+"/messages").status_code,404)
         self.assertEqual(self.b.post("/api/"+prefix+"/manage",json={"action":"remove","uid":self.aid},headers=H).status_code,403)
+        # Group call signaling and membership are separate from private calls.
+        gc=self.post(self.a,prefix+"/call",{"kind":"video"})["call"];cid=gc["id"];path="group-calls/"+cid
+        self.assertEqual(self.c.post("/api/"+path+"/join",json={},headers=H).status_code,404)
+        joined=self.post(self.b,path+"/join",{})["call"]
+        gen={u["id"]:u["generation"] for u in joined["participants"]}
+        self.assertEqual(self.a.post("/api/calls",json={"peer":self.bid,"kind":"audio"},headers=H).status_code,409)
+        self.post(self.a,path+"/signal",{"target":self.bid,"generation":gen[self.aid],"target_generation":gen[self.bid],"type":"offer","payload":{"type":"offer","sdp":"test"}})
+        self.assertEqual(self.post(self.b,path+"/poll",{"generation":gen[self.bid],"after":0})["signals"][0]["type"],"offer")
+        self.assertEqual(self.c.post("/api/"+path+"/poll",json={"generation":"bad","after":0},headers=H).status_code,404)
+        self.post(self.b,path+"/leave",{"generation":gen[self.bid]})
+        self.post(self.a,path+"/leave",{"generation":gen[self.aid]})
+        self.assertEqual(self.a.get("/api/group-calls").json["calls"],[])
         self.post(self.a,prefix+"/delete",{"ids":[file_mid],"everyone":True})
         self.assertEqual(self.b.get("/api/"+prefix+"/file/"+str(file_mid)).status_code,404)
         # All three attachment types are counted, not just DM.

@@ -10,6 +10,7 @@ from .lms import install as install_lms
 from .nvidia_ai import install as install_ai, configured as ai_configured, status as ai_status, probe as ai_probe
 from .push_service import Push
 from .backup import install as install_backup
+from .group_calls import install as install_group_calls, expire as expire_group_calls
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -168,7 +169,7 @@ def css(): return send_file(ROOT/"style.css",mimetype="text/css")
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,lms=True,turn_configured=all(bool(os.environ.get(k)) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,group_calls=True,lms=True,turn_configured=all(bool(os.environ.get(k)) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")),nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -483,6 +484,8 @@ def call():
     if peer==g.uid or kind not in ("audio","video"): raise ValueError("Panggilan tidak valid")
     expire_calls()
     c=db();c.execute("BEGIN IMMEDIATE")
+    expire_group_calls(c,now())
+    if c.execute("SELECT 1 FROM group_call_members WHERE uid IN (?,?)",(g.uid,peer)).fetchone():c.rollback();return fail("Salah satu pengguna sedang menelepon grup",409)
     if user(g.uid)["suspended"] or user(peer)["suspended"]:
         c.rollback();return fail("Akun dinonaktifkan",403)
     if c.execute("SELECT 1 FROM calls WHERE state IN ('ringing','accepted') AND (caller IN (?,?) OR callee IN (?,?))",(g.uid,peer,g.uid,peer)).fetchone():
@@ -795,6 +798,7 @@ install_groups(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,saf
 install_lms(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public)
 install_ai(app,auth,body,fail,rate,conn,now)
 install_backup(app,auth,fail,body,rate,db,DB,now)
+install_group_calls(app,conn,db,auth,body,fail,integer,rate,now,PUSH.notify)
 
 if __name__=="__main__":
     result=provision_accounts()

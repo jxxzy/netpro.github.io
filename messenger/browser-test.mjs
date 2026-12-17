@@ -46,6 +46,9 @@ try{
  await a.locator('#group-file').setInputFiles({name:'group.txt',mimeType:'text/plain',buffer:raw});await a.click('#group-send');
  const groupFile=b.locator('#group-messages .bubble').filter({hasText:'group.txt'});await groupFile.getByText('group.txt',{exact:true}).waitFor();
  const groupDownload=b.waitForEvent('download');await groupFile.getByRole('link',{name:'Unduh file'}).click();assert.deepEqual(await readFile(await (await groupDownload).path()),raw);
+ await a.click('#group-video-call');await b.locator('#group-call-join').waitFor({timeout:20000});await b.click('#group-call-join');
+ for(const p of [a,b])await p.waitForFunction(()=>[...document.querySelectorAll('#group-call-videos video[data-remote]')].some(v=>v.srcObject?.getAudioTracks().length&&v.srcObject?.getVideoTracks().length),{},{timeout:60000});
+ await b.click('#group-call-leave');await a.click('#group-call-leave');console.log('PASS group WebRTC video/audio media, join and leave');
  await b.click('#group-details');await b.locator('#modal-title').getByText('Info grup · NetPro Study Browser',{exact:true}).waitFor();
  assert.equal(await b.locator('#modal').getByRole('button',{name:'Keluarkan anggota'}).count(),0);await b.click('#modal-close');
  await a.click('#private-tab');await a.locator('#contacts button').first().click();await a.locator('#messages p').filter({hasText:/^Halo Bima 😀$/}).waitFor();assert.equal(await a.locator('#messages').getByText('Pesan grup nyata',{exact:true}).count(),0);
