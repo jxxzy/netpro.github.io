@@ -117,7 +117,15 @@ class MessengerTest(unittest.TestCase):
             self.post(self.b,"signals/"+call,{"type":"answer","payload":{"type":"answer","sdp":"test"}})
             self.post(self.a,"calls/"+call,{"action":"end"})
             self.assertEqual(self.a.post("/api/calls/"+call+"/heartbeat",json={},headers=H).status_code,409)
+        stolen=self.a.get_cookie("np_session").value
+        self.assertEqual(self.a.post("/api/profile",json={"name":"Cross origin"},headers={**H,"Origin":"https://untrusted.example"}).status_code,403)
+        self.assertEqual(self.a.get("/api/me").headers["Cache-Control"],"no-store")
         self.post(self.a,"logout",{})
+        replay=app.test_client()
+        replay.set_cookie("np_session",stolen)
+        self.assertEqual(replay.get("/api/me").status_code,401)
+        self.assertEqual(replay.get("/api/ice").status_code,401)
+
         self.assertEqual(self.a.get("/api/me").status_code,401)
         self.post(self.a,"login",{"username":"alya","password":"test-password-123"})
         # Idempotent send; retries must not create duplicate messages.
