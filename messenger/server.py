@@ -457,7 +457,12 @@ def ice():
             with urlopen(req,timeout=8) as response:
                 result=json.loads(response.read(65536))
             relay=[]
-            for item in result["iceServers"]:
+            items=result.get("iceServers")
+            if items is None and isinstance(result.get("result"),dict):
+                items=result["result"].get("iceServers")
+            if isinstance(items,dict): items=[items]
+            if not isinstance(items,list): raise ValueError("Invalid ICE response")
+            for item in items:
                 urls=item["urls"]
                 if isinstance(urls,str): urls=[urls]
                 urls=[u for u in urls if isinstance(u,str) and not re.search(r":53(?:\\?|$)",u)]
@@ -470,8 +475,8 @@ def ice():
             if not any("credential" in x for x in relay): raise ValueError("No TURN relay")
             servers=relay
             provider="cloudflare"
-        except (OSError,ValueError,KeyError,TypeError):
-            app.logger.warning("Cloudflare TURN credential generation failed")
+        except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+            app.logger.warning("Cloudflare TURN credential generation failed: %s (HTTP status %s)",type(exc).__name__,getattr(exc,"code","n/a"))
     if provider=="stun" and all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")):
         servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
         provider="static"
