@@ -451,6 +451,7 @@ def ice():
     key=os.environ.get("CLOUDFLARE_TURN_KEY_ID","")
     token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","")
     provider="stun"
+    turn_error="not_configured"
     if re.fullmatch(r"[a-fA-F0-9]{32}",key) and token:
         try:
             req=Request("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",data=b'{"ttl":86400}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
@@ -465,7 +466,7 @@ def ice():
             for item in items:
                 urls=item["urls"]
                 if isinstance(urls,str): urls=[urls]
-                urls=[u for u in urls if isinstance(u,str) and not re.search(r":53(?:\\?|$)",u)]
+                urls=[u for u in urls if isinstance(u,str) and not re.search(r":53(?:\?|$)",u)]
                 if not urls: continue
                 entry={"urls":urls}
                 if any(u.startswith(("turn:","turns:")) for u in urls):
@@ -475,12 +476,15 @@ def ice():
             if not any("credential" in x for x in relay): raise ValueError("No TURN relay")
             servers=relay
             provider="cloudflare"
+            turn_error=None
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+            turn_error="credential_generation_failed"
             app.logger.warning("Cloudflare TURN credential generation failed: %s (HTTP status %s)",type(exc).__name__,getattr(exc,"code","n/a"))
     if provider=="stun" and all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")):
         servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
         provider="static"
-    response=jsonify(iceServers=servers,turn=provider!="stun",provider=provider)
+        turn_error=None
+    response=jsonify(iceServers=servers,turn=provider!="stun",provider=provider,turn_error=turn_error)
     response.headers["Cache-Control"]="no-store"
     return response
 def expire_calls():
