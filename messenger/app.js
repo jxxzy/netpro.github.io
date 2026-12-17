@@ -309,5 +309,40 @@ $('group-call-leave').onclick=leaveGroupCall;$('group-call-dialog').addEventList
 $('group-call-mute').onclick=()=>{const t=meshStream?.getAudioTracks()[0];if(t){t.enabled=!t.enabled;$('group-call-mute').textContent=t.enabled?'Mute':'Unmute'}};
 $('group-call-camera').onclick=()=>{const t=meshStream?.getVideoTracks()[0];if(t){t.enabled=!t.enabled;$('group-call-camera').textContent=t.enabled?'Matikan kamera':'Aktifkan kamera'}};
 
-api('me').then(x=>showWorkspace(x.user)).catch(()=>showAuth());
+// Authenticated, opt-in TURN allocation probe; no camera or microphone needed.
+async function probeTurnAllocation(server,url){
+ const active=new RTCPeerConnection({iceServers:[{...server,urls:[url]}],iceTransportPolicy:'relay'});
+ let timer;
+ try{
+  const result=new Promise(resolve=>{
+   let code=null;
+   active.onicecandidateerror=e=>{code=e.errorCode};
+   active.onicecandidate=e=>{if(e.candidate?.type==='relay')resolve({ok:true});else if(!e.candidate)resolve({ok:false,code})};
+   timer=setTimeout(()=>resolve({ok:false,code,timeout:true}),12000);
+  });
+  active.createDataChannel('turn-probe');
+  await active.setLocalDescription(await active.createOffer());
+  return await result;
+ }catch(e){return {ok:false,error:e.name}}
+ finally{clearTimeout(timer);active.close()}
+}
+async function runTurnDiagnostics(){
+ const cfg=await api('ice');
+ if(!cfg.turn)return {provider:cfg.provider,error:cfg.turn_error,results:[]};
+ const targets=[];
+ for(const server of cfg.iceServers){
+  for(const url of (Array.isArray(server.urls)?server.urls:[server.urls])){
+   if(/^turns?:/i.test(url))targets.push({server,url});
+  }
+ }
+ const results=await Promise.all(targets.slice(0,12).map(async ({server,url})=>({protocol:url.startsWith('turns:')?'TLS':url.includes('transport=tcp')?'TCP':'UDP',endpoint:url,...await probeTurnAllocation(server,url)})));
+ return {provider:cfg.provider,results};
+}
+api('me').then(async x=>{
+ showWorkspace(x.user);
+ if(new URLSearchParams(location.search).get('turn-diagnostics')==='1'){
+  try{const result=await runTurnDiagnostics();console.table(result.results);notice('TURN '+result.provider+': '+result.results.filter(r=>r.ok).length+'/'+result.results.length+' alokasi berhasil'+(result.error?' · '+result.error:''))}
+  catch(e){notice('Diagnostik TURN gagal: '+e.message)}
+ }
+}).catch(()=>showAuth());
 
