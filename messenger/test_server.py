@@ -63,6 +63,13 @@ class MessengerTest(unittest.TestCase):
                 self.assertEqual(self.b.get("/api/ice").status_code,200)
 
         _turn_cache.clear()
+        # Concurrent rate limiter stress: exactly eight grants under contention.
+        from concurrent.futures import ThreadPoolExecutor
+        from messenger.server import rate
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            grants=list(pool.map(lambda _:rate("test-turn-concurrent",8,60),range(128)))
+        self.assertEqual(sum(grants),8)
+        self.assertTrue(rate("test-turn-independent",8,60))
         self.assertTrue(FTP.ready)
         self.assertEqual(app.test_client().get("/api/me").status_code,401)
         self.assertEqual(self.a.post("/api/profile",json={"name":"X"}).status_code,403)
