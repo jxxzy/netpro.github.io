@@ -9,6 +9,7 @@ from .groups import install as install_groups, commit_group
 from .lms import install as install_lms
 from .nvidia_ai import install as install_ai, configured as ai_configured, status as ai_status, probe as ai_probe
 from .push_service import Push
+from .backup import install as install_backup
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, abort, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -793,6 +794,7 @@ PUSH=Push(app,conn,db,auth,body,fail,token_hash,now,DATA,rate)
 install_groups(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_file,MAX,SAFE_MIME,EMOJI)
 install_lms(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public)
 install_ai(app,auth,body,fail,rate,conn,now)
+install_backup(app,auth,fail,body,rate,db,DB,now)
 
 if __name__=="__main__":
     result=provision_accounts()

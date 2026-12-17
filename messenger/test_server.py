@@ -237,6 +237,30 @@ class MessengerTest(unittest.TestCase):
             self.assertEqual(server.provision_accounts(),"already_provisioned")
             owner=app.test_client();admin=app.test_client()
             self.assertEqual(self.post(owner,"login",{"username":"owner_test","password":"test-owner-password"})["user"]["role"],"superadmin")
+            # Encrypted backup, RBAC, reauthentication and non-destructive offline restore.
+            from messenger.backup import restore
+            from cryptography.exceptions import InvalidTag
+            phrase="fixture-backup-passphrase-123"
+            self.assertEqual(admin.post("/api/admin/backup/export",json={"password":"test-admin-password","passphrase":phrase},headers=H).status_code,403)
+            self.assertEqual(owner.post("/api/admin/backup/export",json={"password":"wrong-password","passphrase":phrase},headers=H).status_code,403)
+            exported=owner.post("/api/admin/backup/export",json={"password":"test-owner-password","passphrase":phrase},headers=H)
+            self.assertEqual(exported.status_code,200)
+            with tempfile.TemporaryDirectory() as folder:
+                import sqlite3
+                from pathlib import Path
+                enc=Path(folder)/"backup.npb";enc.write_bytes(exported.data);exported.close()
+                self.assertTrue(enc.read_bytes().startswith(b"NETPRODB1"))
+                dest=Path(folder)/"restored.sqlite3"
+                with self.assertRaises(InvalidTag):restore(enc,dest,"incorrect-passphrase-123")
+                self.assertFalse(dest.exists())
+                restore(enc,dest,phrase)
+                with sqlite3.connect(dest) as restored:
+                    self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone()[0],"ok")
+                    self.assertEqual(restored.execute("SELECT COUNT(*) FROM sessions").fetchone()[0],0)
+                    self.assertEqual(restored.execute("SELECT role FROM users WHERE username='owner_test'").fetchone()[0],"superadmin")
+                with self.assertRaises(FileExistsError):restore(enc,dest,phrase)
+            self.assertEqual(owner.get("/api/me").status_code,200)
+
             self.assertEqual(self.post(admin,"login",{"username":"admin_test","password":"test-admin-password"})["user"]["role"],"admin")
             aid=admin.get("/api/me").json["user"]["id"]
             self.post(owner,"admin/users/"+str(aid),{"action":"revoke_admin"})
