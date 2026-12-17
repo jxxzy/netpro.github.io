@@ -253,6 +253,7 @@ class MessengerTest(unittest.TestCase):
             from messenger.backup import restore
             from cryptography.exceptions import InvalidTag
             phrase="fixture-backup-passphrase-123"
+            self.post(admin,"login",{"username":"admin_test","password":"test-admin-password"})
             self.assertEqual(admin.post("/api/admin/backup/export",json={"password":"test-admin-password","passphrase":phrase},headers=H).status_code,403)
             self.assertEqual(owner.post("/api/admin/backup/export",json={"password":"wrong-password","passphrase":phrase},headers=H).status_code,403)
             exported=owner.post("/api/admin/backup/export",json={"password":"test-owner-password","passphrase":phrase},headers=H)

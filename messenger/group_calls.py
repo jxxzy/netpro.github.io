@@ -89,4 +89,5 @@ def install(app,conn,db,auth,body,fail,integer,rate,now,notify):
         if (typ=="offer" and g.uid>target) or (typ=="answer" and g.uid<target):return fail("Arah negosiasi tidak valid",403)
         c=db();c.execute("BEGIN IMMEDIATE");expire(c,now());row=find(c,cid);p=participant(c,cid,g.uid);q=participant(c,cid,target)
         if not row or not p or not q or p["generation"]!=x.get("generation") or q["generation"]!=x.get("target_generation"):c.commit();return fail("Peserta tidak tersedia",404)
+        if c.execute("SELECT COUNT(*) FROM group_call_signals WHERE cid=? AND sender=?",(cid,g.uid)).fetchone()[0]>=1500:c.rollback();return fail("Batas sinyal panggilan",429)
         c.execute("INSERT INTO group_call_signals(cid,sender,recipient,sender_generation,recipient_generation,payload,created) VALUES(?,?,?,?,?,?,?)",(cid,g.uid,target,p["generation"],q["generation"],raw,now()));c.commit();return jsonify(ok=True)
