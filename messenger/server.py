@@ -444,6 +444,7 @@ def turn_configured():
     return all(os.environ.get(k) for k in ("CLOUDFLARE_TURN_KEY_ID","CLOUDFLARE_TURN_API_TOKEN")) or all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD"))
 
 _turn_cache={}
+_turn_auth_failures={} # provider configuration fingerprint -> (retry time, HTTP status)
 _turn_cache_lock=threading.Lock()
 
 @app.get("/api/ice")
@@ -456,16 +457,25 @@ def ice():
     provider="stun"
     turn_error="not_configured"
     turn_detail=None
-    cache_key=(g.uid,key,hashlib.sha256(token.encode()).hexdigest())
+    config_key=(key,hashlib.sha256(token.encode()).hexdigest())
+    cache_key=(g.uid,*config_key)
     with _turn_cache_lock:
         current=time.monotonic()
         for k,v in list(_turn_cache.items()):
             if v[0]<=current: _turn_cache.pop(k,None)
         cached=_turn_cache.get(cache_key)
+        for k,v in list(_turn_auth_failures.items()):
+            if v[0]<=current: _turn_auth_failures.pop(k,None)
+        blocked=_turn_auth_failures.get(config_key)
     if cached:
         servers=cached[1]
         provider="cloudflare"
         turn_error=None
+    elif blocked:
+        # Auth rejection is configuration-wide, not specific to one caller.
+        # Preserve cached valid credentials and static fallback; do not spend issuance quota.
+        turn_error="credential_generation_failed"
+        turn_detail="HTTP "+str(blocked[1])
     elif re.fullmatch(r"[a-fA-F0-9]{32}",key) and token:
         if not rate("turn-credential:"+str(g.uid),8,60):
             response=jsonify(iceServers=servers,turn=False,provider="stun",turn_error="credential_rate_limited")
@@ -500,10 +510,15 @@ def ice():
             with _turn_cache_lock:
                 if len(_turn_cache)>=512: _turn_cache.pop(next(iter(_turn_cache)),None)
                 _turn_cache[cache_key]=(time.monotonic()+2700,servers)
+                _turn_auth_failures.pop(config_key,None)
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             turn_error="credential_generation_failed"
             status=getattr(exc,"code",None)
             turn_detail=("HTTP "+str(status)) if isinstance(status,int) else type(exc).__name__
+            if status in (401,403):
+                with _turn_cache_lock:
+                    if len(_turn_auth_failures)>=32: _turn_auth_failures.pop(next(iter(_turn_auth_failures)),None)
+                    _turn_auth_failures[config_key]=(time.monotonic()+60,status)
             app.logger.warning("Cloudflare TURN credential generation failed: %s (HTTP status %s)",type(exc).__name__,getattr(exc,"code","n/a"))
     if provider=="stun" and all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")):
         servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
