@@ -580,6 +580,8 @@ def signal(cid):
     if row["state"] not in ("ringing","accepted"):c.rollback();return fail("Panggilan telah berakhir",409)
     if (typ=="offer" and row["caller"]!=g.uid) or (typ=="answer" and (row["callee"]!=g.uid or row["state"]!="accepted")):
         c.rollback();return fail("Sinyal tidak diizinkan",403)
+    if c.execute("SELECT 1 FROM signals WHERE call=? AND sender=? AND payload=? LIMIT 1",(cid,g.uid,raw)).fetchone():
+        c.commit();return jsonify(ok=True,duplicate=True)
     if c.execute("SELECT COUNT(*) FROM signals WHERE call=? AND sender=?",(cid,g.uid)).fetchone()[0]>=1000:
         c.rollback();return fail("Batas sinyal panggilan",429)
     c.execute("INSERT INTO signals(call,sender,payload,created) VALUES(?,?,?,?)",(cid,g.uid,raw,now()));c.commit();return jsonify(ok=True)
