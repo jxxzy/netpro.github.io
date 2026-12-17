@@ -455,6 +455,7 @@ def ice():
     token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","")
     provider="stun"
     turn_error="not_configured"
+    turn_detail=None
     cache_key=(g.uid,key,hashlib.sha256(token.encode()).hexdigest())
     with _turn_cache_lock:
         current=time.monotonic()
@@ -501,12 +502,14 @@ def ice():
                 _turn_cache[cache_key]=(time.monotonic()+2700,servers)
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             turn_error="credential_generation_failed"
+            status=getattr(exc,"code",None)
+            turn_detail=("HTTP "+str(status)) if isinstance(status,int) else type(exc).__name__
             app.logger.warning("Cloudflare TURN credential generation failed: %s (HTTP status %s)",type(exc).__name__,getattr(exc,"code","n/a"))
     if provider=="stun" and all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD")):
         servers.append({"urls":os.environ["TURN_URL"],"username":os.environ["TURN_USERNAME"],"credential":os.environ["TURN_PASSWORD"]})
         provider="static"
         turn_error=None
-    response=jsonify(iceServers=servers,turn=provider!="stun",provider=provider,turn_error=turn_error)
+    response=jsonify(iceServers=servers,turn=provider!="stun",provider=provider,turn_error=turn_error,turn_detail=turn_detail if g.role=="superadmin" else None)
     response.headers["Cache-Control"]="no-store"
     return response
 def expire_calls():
