@@ -65,7 +65,45 @@ async function endCall(){const cid=call?.id;resetCall();if(cid)try{await post('c
 $('hangup').onclick=endCall;$('call-dialog').addEventListener('cancel',e=>{e.preventDefault();endCall()});
 $('mute').onclick=()=>{const t=stream?.getAudioTracks()[0];if(t){t.enabled=!t.enabled;$('mute').textContent=t.enabled?'Mute':'Unmute'}};
 $('camera').onclick=()=>{const t=stream?.getVideoTracks()[0];if(t){t.enabled=!t.enabled;$('camera').textContent=t.enabled?'Matikan kamera':'Aktifkan kamera'}};
-async function handleSignals(){if(!call||!pc)return;const cid=call.id,active=pc;const r=await api('signals/'+cid+'?after='+signalCursor);if(pc!==active||call?.id!==cid)return;for(const s of r.signals){if(pc!==active||call?.id!==cid)return;if(s.type==='candidate'){if(active.remoteDescription){try{await active.addIceCandidate(s.payload)}catch{notice('Satu kandidat ICE tidak dapat digunakan')}}else pendingICE.push(s.payload)}else if(s.type==='offer'){await active.setRemoteDescription(s.payload);for(const ice of pendingICE){try{await active.addIceCandidate(ice)}catch{}}pendingICE=[];const answer=await active.createAnswer();await active.setLocalDescription(answer);await sendCallSignal(active,cid,'answer',active.localDescription.toJSON())}else if(s.type==='answer'){if(active.signalingState!=='have-local-offer'){signalCursor=s.id;continue}await active.setRemoteDescription(s.payload);for(const ice of pendingICE){try{await active.addIceCandidate(ice)}catch{}}pendingICE=[]}signalCursor=s.id}}
+const callAnswerCache=new WeakMap();
+function remoteIceMatches(active,candidate){
+ const ufrag=candidate.usernameFragment;
+ if(!active.remoteDescription)return false;
+ if(!ufrag)return true;
+ return active.remoteDescription.sdp.split(/\r?\n/).some(line=>line==='a=ice-ufrag:'+ufrag);
+}
+async function flushCallICE(active){
+ const queued=pendingICE;pendingICE=[];
+ for(const ice of queued){
+  if(active!==pc)return;
+  if(!remoteIceMatches(active,ice)){if(pendingICE.length<256)pendingICE.push(ice);continue}
+  try{await active.addIceCandidate(ice)}catch(e){console.warn('NetPro ICE candidate rejected',e.name)}
+ }
+}
+async function handleSignals(){
+ if(!call||!pc)return;
+ const cid=call.id,active=pc,r=await api('signals/'+cid+'?after='+signalCursor);
+ for(const signal of r.signals){
+  if(pc!==active||call?.id!==cid)return;
+  if(signal.type==='candidate'){
+   if(remoteIceMatches(active,signal.payload)){try{await active.addIceCandidate(signal.payload)}catch(e){console.warn('NetPro ICE candidate rejected',e.name)}}
+   else if(pendingICE.length<256)pendingICE.push(signal.payload);
+  }else if(signal.type==='offer'){
+   let cached=callAnswerCache.get(active);
+   if(!cached||cached.offer!==signal.payload.sdp){
+    await active.setRemoteDescription(signal.payload);
+    await flushCallICE(active);
+    const answer=await active.createAnswer();await active.setLocalDescription(answer);
+    cached={offer:signal.payload.sdp,answer:active.localDescription.toJSON()};callAnswerCache.set(active,cached);
+   }
+   await sendCallSignal(active,cid,'answer',cached.answer);
+  }else if(signal.type==='answer'&&active.signalingState==='have-local-offer'){
+   await active.setRemoteDescription(signal.payload);await flushCallICE(active);
+  }
+  if(pc!==active||call?.id!==cid)return;
+  signalCursor=signal.id;
+ }
+}
 // Report transport metadata only; never log IP addresses or credentials.
 async function inspectCallTransport(active){
  try{const stats=await active.getStats();let pair;
