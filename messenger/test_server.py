@@ -63,6 +63,30 @@ class MessengerTest(unittest.TestCase):
                 self.assertEqual(self.b.get("/api/ice").status_code,200)
 
         _turn_cache.clear()
+        # Production regression: an upstream auth failure is shared across users,
+        # but credential details and provider credentials are not exposed.
+        from urllib.error import HTTPError
+        from messenger.server import _turn_auth_failures
+        with patch.dict(_turn_auth_failures,{},clear=True),patch.dict(os.environ,{"CLOUDFLARE_TURN_KEY_ID":"b"*32,"CLOUDFLARE_TURN_API_TOKEN":"rejected-token","TURN_URL":"","TURN_USERNAME":"","TURN_PASSWORD":""}),patch("urllib.request.urlopen",side_effect=HTTPError("https://example.invalid",403,"Forbidden",None,None)) as upstream:
+            first=self.b.get("/api/ice")
+            self.assertEqual(first.status_code,200)
+            self.assertFalse(first.json["turn"])
+            self.assertEqual(first.json["turn_error"],"credential_generation_failed")
+            self.assertIsNone(first.json["turn_detail"])
+            self.assertEqual(first.headers["Cache-Control"],"no-store")
+            second=self.c.get("/api/ice")
+            self.assertEqual(second.json,first.json)
+            self.assertEqual(upstream.call_count,1)
+            with patch.dict(os.environ,{"TURN_URL":"turn:relay.example:3478","TURN_USERNAME":"static-test","TURN_PASSWORD":"static-test"}):
+                self.assertEqual(self.c.get("/api/ice").json["provider"],"static")
+            self.assertEqual(upstream.call_count,1)
+            # A replacement token must bypass the previous configuration's backoff.
+            upstream.side_effect=None
+            upstream.return_value=response
+            with patch.dict(os.environ,{"CLOUDFLARE_TURN_API_TOKEN":"replacement-token"}):
+                self.assertEqual(self.c.get("/api/ice").json["provider"],"cloudflare")
+            self.assertEqual(upstream.call_count,2)
+        _turn_cache.clear()
         # Concurrent rate limiter stress: exactly eight grants under contention.
         from concurrent.futures import ThreadPoolExecutor
         from messenger.server import rate
