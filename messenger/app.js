@@ -356,7 +356,7 @@ async function probeTurnTransfer(server,url){
 }
 async function runTurnDiagnostics(progress=()=>{}){
  const cfg=await api('ice');
- if(!cfg.turn)return {provider:cfg.provider,error:cfg.turn_error,results:[]};
+ if(!cfg.turn)return {provider:cfg.provider,error:[cfg.turn_error,cfg.turn_detail].filter(Boolean).join(' · '),results:[]};
  const targets=[];
  for(const server of cfg.iceServers){
   for(const url of (Array.isArray(server.urls)?server.urls:[server.urls])){
