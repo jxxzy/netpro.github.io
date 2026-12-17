@@ -52,6 +52,16 @@ class MessengerTest(unittest.TestCase):
                 failed=self.a.get("/api/ice").json
                 self.assertFalse(failed["turn"])
                 self.assertEqual(failed["turn_error"],"credential_generation_failed")
+                # The first successful request and failed request used two issuance slots.
+                for _ in range(6):
+                    self.assertEqual(self.a.get("/api/ice").status_code,200)
+                limited=self.a.get("/api/ice")
+                self.assertEqual(limited.status_code,429)
+                self.assertEqual(limited.headers["Retry-After"],"60")
+                self.assertEqual(limited.headers["Cache-Control"],"no-store")
+                self.assertEqual(limited.json["turn_error"],"credential_rate_limited")
+                self.assertEqual(self.b.get("/api/ice").status_code,200)
+
         _turn_cache.clear()
         self.assertTrue(FTP.ready)
         self.assertEqual(app.test_client().get("/api/me").status_code,401)
