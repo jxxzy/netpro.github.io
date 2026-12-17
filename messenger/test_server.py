@@ -11,6 +11,31 @@ os.environ["COOKIE_SECURE"]="0"
 from messenger.server import app, FTP
 H={"X-NetPro":"1"}
 
+class DriveOAuthBackoffTest(unittest.TestCase):
+    def test_invalid_grant_backoff_and_recovery(self):
+        from unittest.mock import patch, Mock
+        from messenger.drive_storage import DriveStorage, DriveError
+        import threading
+        storage=DriveStorage.__new__(DriveStorage)
+        storage.lock=threading.RLock()
+        storage.configured=True
+        storage.client="test-client";storage.secret="test-secret";storage.refresh="test-refresh"
+        storage.token=None;storage.exp=0;storage.auth_retry_at=0;storage.auth_error=None
+        denied=Mock(status_code=400);denied.json.return_value={"error":"invalid_grant"}
+        valid=Mock(status_code=200);valid.json.return_value={"access_token":"test-access","expires_in":3600}
+        with patch("messenger.drive_storage.requests.post",side_effect=[denied,valid]) as post, patch("messenger.drive_storage.time.monotonic",return_value=100) as clock:
+            for _ in range(2):
+                with self.assertRaises(DriveError) as err:
+                    storage.access()
+                self.assertEqual(err.exception.code,"oauth_invalid_grant")
+            self.assertEqual(post.call_count,1)
+            clock.return_value=161
+            self.assertEqual(storage.access(),"test-access")
+            self.assertEqual(post.call_count,2)
+            self.assertIsNone(storage.auth_error)
+            self.assertEqual(storage.access(),"test-access")
+            self.assertEqual(post.call_count,2)
+
 class MessengerTest(unittest.TestCase):
     def setUp(self):
         self.a=app.test_client()
@@ -293,6 +318,10 @@ class MessengerTest(unittest.TestCase):
         self.assertEqual(DRIVE.status()["reason"],"not_configured")
         folder=Mock();folder.json.return_value={"mimeType":"application/vnd.google-apps.folder","capabilities":{"canAddChildren":True}}
         permissions=Mock();permissions.json.return_value={"permissions":[{"type":"anyone","role":"writer"}]}
+        with patch.object(DRIVE,"request",side_effect=[folder,permissions]):
+            with self.assertRaises(DriveError):DRIVE.validate_folder(force=True)
+        self.assertEqual(DRIVE.status()["reason"],"folder_not_private")
+        permissions.json.return_value={"permissions":[{"type":"user","role":"owner"},{"type":"user","role":"writer"}]}
         with patch.object(DRIVE,"request",side_effect=[folder,permissions]):
             with self.assertRaises(DriveError):DRIVE.validate_folder(force=True)
         self.assertEqual(DRIVE.status()["reason"],"folder_not_private")
