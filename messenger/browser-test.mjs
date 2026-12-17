@@ -16,7 +16,7 @@ try{
  async function register(page,u){await page.goto(base);await page.click('#switch');await page.fill('#username',u);await page.fill('#name',u.toUpperCase());await page.fill('#password','test-password-123');await page.click('#auth-submit');await page.locator('#workspace').waitFor()}
  await register(a,'alyatest');await register(b,'bimatest');
  await a.locator('#dashboard-title').getByText('Dashboard User',{exact:true}).waitFor();
- await a.locator('#dashboard-content').getByText('Aktivitas saya',{exact:true}).waitFor();
+ await a.locator('#dashboard-content').getByRole('heading',{name:'Aktivitas saya',exact:true}).waitFor();
  await a.click('#nav-ai');await a.locator('#modal-title').getByText('NetPro AI · NVIDIA NIM',{exact:true}).waitFor();assert.equal(await a.locator('#modal').getByRole('button',{name:'Tanya NVIDIA AI'}).isDisabled(),true);await a.click('#modal-close');
  await a.fill('#search','bimatest');await a.click('#search-form button');await a.locator('#results button').first().click();await a.click('#save-contact');
  await a.click('#profile');await a.getByLabel('Foto profil').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jgZsAAAAASUVORK5CYII=','base64')});await a.getByRole('button',{name:'Unggah foto'}).click();await a.locator('#modal').waitFor({state:'hidden'});
@@ -58,14 +58,14 @@ try{
  await a.getByLabel('Kode setup Superadmin').fill('browser-test-only-owner-token-123456789');
  await a.locator('#modal').getByRole('button',{name:'Aktifkan Superadmin'}).click();
  await a.locator('#dashboard-title').getByText('Dashboard Superadmin',{exact:true}).waitFor();
- await a.locator('#dashboard-content').getByText('Kesehatan sistem',{exact:true}).waitFor();
+ await a.locator('#dashboard-content').getByRole('heading',{name:'Kesehatan sistem',exact:true}).waitFor();
  const userRow=a.locator('.dash-user').filter({hasText:'@bimatest'});
  await userRow.getByRole('button',{name:'Jadikan Admin'}).waitFor();
  a.once('dialog',d=>d.accept());await userRow.getByRole('button',{name:'Jadikan Admin'}).click();
  await userRow.getByRole('button',{name:'Cabut Admin'}).waitFor();
  await b.click('#dashboard');await b.locator('#dashboard-title').getByText('Dashboard Admin',{exact:true}).waitFor();
- await b.locator('#dashboard-content').getByText('Pengelolaan akun',{exact:true}).waitFor();
- assert.equal(await b.locator('#dashboard-content').getByText('Kesehatan sistem',{exact:true}).count(),0);
+ await b.locator('#dashboard-content').getByRole('heading',{name:'Pengelolaan akun',exact:true}).waitFor();
+ assert.equal(await b.locator('#dashboard-content').getByRole('heading',{name:'Kesehatan sistem',exact:true}).count(),0);
  assert.equal(await b.locator('#dashboard-content').getByRole('button',{name:'Jadikan Admin'}).count(),0);
  a.once('dialog',d=>d.accept());await userRow.getByRole('button',{name:'Cabut Admin'}).click();
  await userRow.getByRole('button',{name:'Jadikan Admin'}).waitFor();
