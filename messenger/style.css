@@ -17,3 +17,30 @@ header{background:#14343f;min-height:58px}.brand-lockup{display:flex;align-items
 
 /* Accessible role-aware dashboard */
 .dash-welcome{padding:24px;border-radius:18px;background:#14343f;color:#fff;margin-bottom:16px}.dash-welcome small{color:#a7e5da;font-weight:700}.dash-welcome h2{font-size:clamp(22px,3vw,32px);margin:8px 0}.dash-welcome p{margin:0;color:#e2f3f1}.dash-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.dash-nav button{min-height:44px;background:var(--soft);border-color:transparent}.dash-block{scroll-margin-top:16px;padding:clamp(14px,2vw,24px);border-radius:18px}.dash-card{padding:16px;border-radius:14px}.dash-card strong{font-size:clamp(18px,2vw,25px);overflow-wrap:anywhere}.dash-user .actions button,.dash-block .actions button,.dash-search button{min-height:44px}.dash-user{gap:14px}.dash-search input{min-height:44px}.dash-head button{min-height:44px}#dashboard-content[data-role=superadmin] .dash-welcome{background:#23365d}#dashboard-content[data-role=admin] .dash-welcome{background:#21504b}button:hover:not(:disabled){border-color:var(--accent)}@media(max-width:730px){.dash-nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:8px}.dash-nav button{flex:none;white-space:nowrap}.dash-welcome{padding:18px}.dash-card{padding:12px}.dash-user .actions{width:100%}.dash-user .actions button{flex:1}.app-nav button{min-height:44px}.dashboard-panel{overflow-x:hidden}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Shared role dashboard and messenger accessibility refinements. */
+:root{color-scheme:light}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark}}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:disabled{opacity:.65;cursor:not-allowed}
+.app-nav button,.account-tools button,.chat-tabs button,.chat-header button,.compose button,.compose-tools button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.dash-nav button{color:var(--ink);font-weight:650}
+.dash-user>div,.dash-row,.dash-card,.dash-search input,.compose textarea{min-width:0;overflow-wrap:anywhere}
+.dash-user .actions,.dash-block .actions{max-width:100%;flex-wrap:wrap}
+.dash-user .actions button,.dash-block .actions button{white-space:normal;overflow-wrap:anywhere}
+#dashboard-content[data-role=superadmin] .dash-welcome{border-left:5px solid #a8b9ff}
+#dashboard-content[data-role=admin] .dash-welcome{border-left:5px solid #61d5c5}
+#dashboard-content[data-role=user] .dash-welcome{border-left:5px solid #a7e5da}
+@media(max-width:730px){
+ .dash-nav{flex-wrap:wrap;overflow:visible}
+ .dash-nav button{flex:1 1 120px;white-space:normal}
+ .dash-search input{width:100%}
+ .dash-user .actions button{flex:1 1 110px}
+ .account-tools button{font-size:12px;padding:8px}
+ .chat-header .actions{width:100%;flex-wrap:wrap}
+ .chat-header .actions button{flex:1 1 105px}
+ .compose-tools{flex-wrap:wrap}
+ .file-label input{max-width:100%}
+ dialog{max-width:calc(100vw - 24px);max-height:85dvh}
+}
+@media(max-width:360px){.dash-stats{grid-template-columns:minmax(0,1fr)}.app-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
