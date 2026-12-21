@@ -18,10 +18,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: pip install -r messenger/requirements.txt
       - run: npm install --ignore-scripts
       - run: npm test
       - run: python scripts/check-practicals.py
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run test:messenger-browser
       - run: python modul-07/test_chat.py
