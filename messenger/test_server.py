@@ -349,6 +349,8 @@ class MessengerTest(unittest.TestCase):
             self.assertIn("TCP",self.post(self.a,"ai/chat",{"prompt":"Apa TCP?","topic":"pertemuan-01"})["answer"])
             self.assertEqual(mocked.call_args.args[0],"https://integrate.api.nvidia.com/v1/chat/completions")
             self.assertEqual(len(mocked.call_args.kwargs["json"]["messages"]),2)
+            self.assertIn("asisten AI umum",mocked.call_args.kwargs["json"]["messages"][0]["content"])
+            self.assertIn("tidak dibatasi pada NetPro",mocked.call_args.kwargs["json"]["messages"][0]["content"])
             self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"TCP"},headers=H).status_code,200)
             self.assertTrue(self.post(self.a,"ai/chat",{"prompt":"TCP socket","consent":True})["sources"])
             self.assertTrue(self.a.get("/api/ai/status").json["ready"])
