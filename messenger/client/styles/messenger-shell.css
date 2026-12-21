@@ -157,3 +157,9 @@ footer{color:var(--muted)}
  .story-row .story-open{margin-left:auto}
  .story-row button{font-size:10px}
 }
+
+/* Desktop keeps the inbox rail visible while a conversation is open, like a real messenger. */
+@media(min-width:731px){
+  #workspace.focus-chat{grid-template-columns:360px minmax(0,1fr)!important}
+  #workspace.focus-chat aside{display:flex}
+}
