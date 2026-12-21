@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '22'
       - run: pip install -r messenger/requirements.txt
-      - run: python -m unittest messenger.test_server -v
+      - run: python -m unittest messenger.test_server messenger.test_transport -v
       - name: Check all Messenger JavaScript modules
         run: find messenger/client messenger/legacy -type f -name '*.js' -print0 | xargs -0 -n1 node --check
 

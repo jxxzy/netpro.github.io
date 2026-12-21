@@ -24,3 +24,21 @@ $('ucok-fab').onclick=()=>openNvidiaAI().catch(report);
 function openBackup(){const [a,password]=field('Password akun Superadmin','',128),[b,phrase]=field('Passphrase backup unik (min. 16 karakter)','',256),[c,repeat]=field('Ulangi passphrase backup','',256);for(const input of [password,phrase,repeat]){input.type='password';input.autocomplete='off'}const submit=btn('Unduh backup terenkripsi',async()=>{if(phrase.value.length<16||phrase.value!==repeat.value||phrase.value===password.value)return notice('Passphrase harus unik, cocok dan minimal 16 karakter');submit.disabled=true;try{const res=await fetch('/api/admin/backup/export',{method:'POST',credentials:'same-origin',headers:{'X-NetPro':'1','Content-Type':'application/json'},body:JSON.stringify({password:password.value,passphrase:phrase.value}),cache:'no-store',signal:AbortSignal.timeout(180000)});if(!res.ok){const x=await res.json();throw Error(x.error||'Ekspor gagal')}const blob=await res.blob();const url=URL.createObjectURL(blob),link=el('a');link.href=url;link.download='netpro-'+new Date().toISOString().slice(0,10)+'.npb';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);closeModal();notice('Cadangan terenkripsi siap disimpan secara terpisah')}catch(e){report(e)}finally{password.value=phrase.value=repeat.value='';submit.disabled=false}});modal('Backup database',el('p','Cadangan mencakup akun, pesan, LMS, dan referensi lampiran Drive. File eksternal Drive tidak disalin. Simpan file dan passphrase secara terpisah. Sesi login lama dinonaktifkan pada hasil restore.'),a,b,c,submit)}
 
 
+
+// Keep navigation controls reliable after modular scripts or cached markup change.
+function hardenNavigation(){
+  const ids=['focus-chat','nav-chats','nav-updates','nav-calls','nav-settings','nav-lms','nav-ai','mobile-chat','mobile-updates','mobile-calls','mobile-lms','mobile-ai','mobile-dashboard','mobile-more','ucok-fab'];
+  for(const id of ids){
+    const node=$(id);
+    if(!node)continue;
+    node.type='button';
+    const action=node.onclick;
+    if(typeof action!=='function')continue;
+    node.onclick=event=>{
+      event?.preventDefault();
+      try{const result=action.call(node,event);if(result&&typeof result.catch==='function')result.catch(report)}
+      catch(error){report(error)}
+    };
+  }
+}
+hardenNavigation();
