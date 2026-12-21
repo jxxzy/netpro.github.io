@@ -159,7 +159,7 @@ def install(app,auth,body,fail,rate,conn,now):
         if not isinstance(topic,str) or (topic and not TOPIC.fullmatch(topic)):return fail("Topik tidak valid")
         prompt_text=prompt.strip() or "Jelaskan isi media ini dalam bahasa Indonesia."
         lesson,sources=retrieve(prompt_text,topic)
-        user_rate_key="ai:"+str(g.uid)"
+        user_rate_key="ai:"+str(g.uid)
         global_rate_key="ai-global"
         if not rate(user_rate_key,6,60,False):return fail("Batas penggunaan Ucok sementara tercapai. Tunggu sekitar 60 detik lalu coba lagi.",429,60)
         if not rate(global_rate_key,40,60,False):return fail("Ucok sedang ramai. Tunggu sekitar 60 detik lalu coba lagi.",429,60)
