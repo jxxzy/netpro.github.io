@@ -163,3 +163,37 @@ footer{color:var(--muted)}
   #workspace.focus-chat{grid-template-columns:360px minmax(0,1fr)!important}
   #workspace.focus-chat aside{display:flex}
 }
+
+/* Ucok AI as a first-class Messenger thread. */
+.ai-contact .contact-avatar{background:#e8ddff;color:#6c45aa;font-size:20px}
+.ai-contact.active{background:#f0e9ff;box-shadow:inset 3px 0 0 #8254c8}
+.ai-avatar-small{font-size:19px!important}
+#ai-conversation{height:100%;min-height:0;display:flex;flex-direction:column;background:rgba(234,242,243,.82)}
+#ai-conversation[hidden]{display:none!important}
+.ai-chat-header{justify-content:space-between}
+.ai-title{display:flex;align-items:center;gap:10px;min-width:0}
+.ai-avatar{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:14px;background:#eadfff;color:#6c45aa;font-size:23px}
+.ai-title h2{margin:0}
+#ai-options{padding:12px 18px;border-bottom:1px solid var(--line);background:#fbf9ff}
+#ai-options label{display:inline-flex;align-items:center;gap:7px;margin-right:14px}
+#ai-options select{width:auto;display:inline-block;margin-left:5px}
+#ai-options small{display:block;color:var(--muted);margin-top:5px}
+#ai-messages{flex:1;min-height:0;overflow:auto;padding:22px 24px;background:transparent;display:flex;flex-direction:column;gap:10px}
+.ai-welcome{max-width:520px;margin:auto;text-align:center;color:var(--muted)}
+.ai-welcome h3{color:var(--ink);font-size:22px}
+.ai-bubble{max-width:min(78%,640px);background:#f4efff;border-color:#e3d8ff}
+.ai-bubble.own{background:var(--own);border-color:rgba(147,181,182,.22)}
+.ai-bubble pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}
+.ai-bubble .ai-source{display:block;margin-top:7px;color:#6c45aa;font-size:12px}
+#ai-send-form{padding:12px 18px 16px;background:rgba(255,255,255,.92);border-top:1px solid var(--line)}
+.ai-compose-tools{display:flex;align-items:center;gap:8px;min-height:30px}
+.ai-compose-tools button{font-size:12px;padding:6px 9px;background:#f7f2ff;border-color:#dfd0ff;color:#6c45aa}
+#ai-consent-note{font-size:12px;color:#b05b35}
+@media(max-width:730px){
+ #ai-conversation{min-height:calc(100dvh - 58px)}
+ .ai-chat-header{padding-left:96px}
+ #ai-options{padding:10px}
+ #ai-messages{height:calc(100dvh - 286px);padding:16px 12px}
+ .ai-bubble{max-width:86%}
+ #ai-send-form{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+}
