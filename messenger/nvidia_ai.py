@@ -36,8 +36,10 @@ def models():
 PROBE={"state":"not_run","checked_at":None}
 def configured():return bool(os.environ.get("NETPRO_NVIDIA_API_KEY","").strip())
 def model():return os.environ.get("NETPRO_NVIDIA_MODEL",DEFAULT)
+def public_probe():
+    return {key:value for key,value in PROBE.items() if key!="model"}
 def status():
-    return {"configured":configured(),"model":model(),"models":models(),"provider":"NVIDIA NIM","name":"Ucok","probe":dict(PROBE),"daily_limit":20}
+    return {"configured":configured(),"provider":"NVIDIA","name":"Ucok AI","probe":public_probe(),"daily_limit":20}
 def context(topic):
     if not isinstance(topic,str) or not TOPIC.fullmatch(topic):raise ValueError("Topik tidak valid")
     root=Path(os.environ.get("NETPRO_LESSONS_DIR",str(ROOT/"content/lessons")))
@@ -130,7 +132,7 @@ def install(app,auth,body,fail,rate,conn,now):
             answer,code,used=complete_multi([{"role":"system","content":system},{"role":"user","content":prompt.strip()}],selected=selected)
             if code!=200:return fail("NVIDIA API tidak tersedia (HTTP "+str(code if code is not None else "network/timeout")+")",429 if code==429 else 502)
             PROBE.update(state="pass",checked_at=now(),http=200,model=used)
-            return jsonify(answer=answer,model=used,topic=topic,sources=sources)
+            return jsonify(answer=answer,assistant="Ucok AI",provider="NVIDIA",topic=topic,sources=sources)
         except (requests.RequestException,KeyError,IndexError,TypeError,ValueError):return fail("NVIDIA AI tidak tersedia",502)
         finally:SLOTS.release()
 
