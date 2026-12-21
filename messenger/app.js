@@ -156,7 +156,8 @@ async function sampleCallMedia(active,groupEntry=null){
  }catch{}
 }
 function recoveryIceServers(servers,attempt){
- if(attempt<2)return servers;
+ if(attempt<1)return servers;
+ if(attempt>=3){const tls=servers.map(s=>({...s,urls:(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>typeof u==='string'&&/^turns:.*:443(?:\?|$)/i.test(u))})).filter(s=>s.urls.length);if(tls.length&&attempt%2===1)return tls;}
  const reliable=servers.map(s=>({...s,urls:(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>typeof u==='string'&&(u.startsWith('turns:')||(/^turn:/.test(u)&&/transport=tcp/i.test(u))))})).filter(s=>s.urls.length);
  return reliable.length?reliable:servers;
 }
@@ -165,7 +166,7 @@ async function recoverPrivateICE(){
  if(!pc||!call||call.state!=='accepted'||call.caller!==me?.id)return;
  const active=pc,cid=call.id,t=Date.now();
  if(!['failed','disconnected','connecting','new'].includes(active.connectionState))return;
- if(['connecting','new'].includes(active.connectionState)&&(!iceConnectAt||t-iceConnectAt<18000))return;
+ if(['connecting','new'].includes(active.connectionState)&&(!iceConnectAt||t-iceConnectAt<10000))return;
  if(active.connectionState==='disconnected'&&t-iceDisconnectedAt<5000)return;
  if(active.signalingState!=='stable'||iceRecoveryAttempts>=5||t-iceRecoveryAt<12000)return;
  iceRecoveryAt=t;iceRecoveryAttempts++;
@@ -301,7 +302,7 @@ function meshStatus(){if(meshCall)$('group-call-state').textContent=meshCall.par
 async function recoverMesh(){
  const c=meshCall;if(!c||!me)return;
  for(const p of c.participants){
-  const e=meshPeers.get(p.id),t=Date.now();if(!e||me.id>=p.id||e.retry>=5||t-e.retryAt<15000||t-e.started<20000||e.pc.signalingState!=='stable'||!['new','connecting','failed','disconnected'].includes(e.pc.connectionState))continue;
+  const e=meshPeers.get(p.id),t=Date.now();if(!e||me.id>=p.id||e.retry>=5||t-e.retryAt<15000||t-e.started<12000||e.pc.signalingState!=='stable'||!['new','connecting','failed','disconnected'].includes(e.pc.connectionState))continue;
   e.retry++;e.retryAt=t;
   try{const cfg=await api('ice');if(meshCall?.id!==c.id||meshPeers.get(p.id)!==e)continue;
    e.pc.setConfiguration({...e.pc.getConfiguration(),iceServers:recoveryIceServers(cfg.iceServers,e.retry),iceTransportPolicy:cfg.turn?'relay':'all'});
