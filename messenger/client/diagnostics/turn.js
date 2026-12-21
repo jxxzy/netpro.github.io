@@ -1,18 +1,19 @@
 // Authenticated, opt-in TURN allocation probe; no camera or microphone needed.
 async function probeTurnAllocation(server,url){
  const active=new RTCPeerConnection({iceServers:[{...server,urls:[url]}],iceTransportPolicy:'relay'});
- let timer;
+ let timer,code=null,settled=false;
  try{
   const result=new Promise(resolve=>{
-   let code=null;
+   const finish=value=>{if(settled)return;settled=true;resolve(value)};
    active.onicecandidateerror=e=>{code=e.errorCode};
-   active.onicecandidate=e=>{if(e.candidate?.type==='relay')resolve({ok:true});else if(!e.candidate)resolve({ok:false,code})};
-   timer=setTimeout(()=>resolve({ok:false,code,timeout:true}),12000);
+   active.onicecandidate=e=>{if(e.candidate?.type==='relay')finish({ok:true});};
+   active.addEventListener('icegatheringstatechange',()=>{if(active.iceGatheringState==='complete')finish({ok:false,code})});
+   timer=setTimeout(()=>finish({ok:false,code,timeout:true}),15000);
   });
   active.createDataChannel('turn-probe');
   await active.setLocalDescription(await active.createOffer());
   return await result;
- }catch(e){return {ok:false,error:e.name}}
+ }catch(e){return {ok:false,error:e.name,message:e.message}}
  finally{clearTimeout(timer);active.close()}
 }
 async function probeTurnTransfer(server,url){
