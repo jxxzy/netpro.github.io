@@ -87,3 +87,10 @@ footer{max-width:1250px;margin:auto}
  #search-form{grid-template-columns:minmax(0,1fr) auto}
  footer{padding:12px 8px}
 }
+
+/* Dual-role workspace switch and always-available Ucok assistant. */
+#messenger-mode{background:var(--soft);border-color:transparent;color:var(--ink)}
+#messenger-mode:hover{background:var(--accent);color:#fff}
+.ucok-fab{background:#163c49;color:#fff;border-color:#35c9b5;box-shadow:0 8px 20px #0b334022;font-weight:750}
+.ucok-fab:hover,.ucok-fab:focus-visible{background:#087f79;color:#fff}
+@media(max-width:730px){.ucok-fab{position:fixed;right:12px;bottom:14px;z-index:30;border-radius:999px;padding:11px 14px}.view-tools:has(#ucok-fab){min-height:0}.view-tools{z-index:10}}
