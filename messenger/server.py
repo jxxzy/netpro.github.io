@@ -819,6 +819,34 @@ def admin_action(target):
         return jsonify(ok=True)
     except: c.rollback();raise
 
+@app.get("/api/admin/group-calls")
+@auth
+def admin_group_calls():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    rows=db().execute("""SELECT gc.id,gc.gid,gc.kind,gc.created,u.username owner,
+        (SELECT COUNT(*) FROM group_call_members m WHERE m.cid=gc.id AND m.seen>?) participants
+        FROM group_calls gc JOIN users u ON u.id=gc.owner
+        WHERE gc.ended IS NULL AND gc.created>? AND EXISTS(SELECT 1 FROM group_call_members m WHERE m.cid=gc.id AND m.seen>?)
+        ORDER BY gc.created DESC LIMIT 100""",(now()-90,now()-7200,now()-90)).fetchall()
+    return jsonify(calls=[dict(x) for x in rows])
+
+@app.post("/api/admin/group-calls/<cid>/end")
+@auth
+def admin_end_group_call(cid):
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    if not rate("admin-end-group:"+str(g.uid),20,60): return fail("Batas tindakan",429)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        row=c.execute("SELECT owner FROM group_calls WHERE id=? AND ended IS NULL",(cid,)).fetchone()
+        if not row:
+            c.rollback();return fail("Panggilan tidak aktif",409)
+        c.execute("UPDATE group_calls SET ended=? WHERE id=?",(now(),cid))
+        c.execute("DELETE FROM group_call_members WHERE cid=?",(cid,))
+        c.execute("DELETE FROM group_call_signals WHERE cid=?",(cid,))
+        audit(g.uid,row["owner"],"end_group_call","Panggilan grup dihentikan superadmin")
+        c.commit();return jsonify(ok=True)
+    except: c.rollback();raise
+
 @app.get("/api/admin/calls")
 @auth
 def admin_calls():
