@@ -48,6 +48,7 @@ try{
   await page.locator('#workspace').waitFor({state:'visible',timeout:10000});
   await page.locator('#mobile-nav').waitFor({state:'visible',timeout:5000});
   assert.equal(await page.locator('#mobile-nav').evaluate(element=>getComputedStyle(element).display),'grid');
+  assert.equal(await page.locator('#connection-retry').isVisible(),false);
 
   const closeModal=async()=>{
     if(await page.locator('#modal').isVisible()){
