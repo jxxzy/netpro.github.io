@@ -1,8 +1,25 @@
 let aiChatActive=false;
 let aiHistory=[];
 let aiRetryPrompt='';
+let aiBusy=false;
+let aiMediaFile=null,aiMediaUrl='',aiRecorder=null,aiRecordStream=null,aiRecordParts=[];
 function aiKey(){return me?.id?'netpro:ucok-chat:'+me.id:null}
-function loadAiHistory(){try{const raw=aiKey()&&localStorage.getItem(aiKey());aiHistory=raw?JSON.parse(raw):[];if(!Array.isArray(aiHistory))aiHistory=[]}catch{aiHistory=[]}}
+function normalizeAiHistory(list){
+ const result=[];let previousUser='';
+ for(const item of Array.isArray(list)?list:[]){
+  if(!item||!['user','assistant'].includes(item.role))continue;
+  const text=String(item.text??'');if(!text)continue;
+  if(item.role==='user'&&text===previousUser)continue;
+  result.push({...item,text});previousUser=item.role==='user'?text:'';
+ }
+ return result.slice(-100);
+}
+function loadAiHistory(){
+ try{
+  const raw=aiKey()&&localStorage.getItem(aiKey());aiHistory=normalizeAiHistory(raw?JSON.parse(raw):[]);
+  saveAiHistory();
+ }catch{aiHistory=[]}
+}
 function saveAiHistory(){try{const key=aiKey();if(key)localStorage.setItem(key,JSON.stringify(aiHistory.slice(-100)))}catch{}}
 function closeUcokChat(keepFocus=false){aiChatActive=false;const node=$('ai-conversation');if(node)node.hidden=true;if(!keepFocus&&typeof renderContacts==='function')renderContacts()}
 function openUcokChat(topic=''){
@@ -17,6 +34,46 @@ function openUcokChat(topic=''){
  if(topic)$('ai-topic').value=topic;
  renderContacts();$('ai-text').focus();
  return Promise.resolve();
+}
+function aiMediaKind(file){return file?.type?.startsWith('image/')?'image':file?.type?.startsWith('video/')?'video':file?.type?.startsWith('audio/')?'audio':null}
+function clearAiMedia(){
+ if(aiMediaUrl){URL.revokeObjectURL(aiMediaUrl);aiMediaUrl=''}
+ if(aiRecorder&&aiRecorder.state!=='inactive')aiRecorder.stop();
+ aiRecordStream?.getTracks().forEach(track=>track.stop());aiRecorder=null;aiRecordStream=null;aiRecordParts=[];
+ aiMediaFile=null;
+ const input=$('ai-media');if(input)input.value='';
+ const preview=$('ai-media-preview');if(preview){preview.replaceChildren();preview.hidden=true}
+ const name=$('ai-media-name');if(name)name.textContent='';
+ const clear=$('ai-clear-media');if(clear)clear.hidden=true;
+ const record=$('ai-record-audio');if(record)record.textContent='Rekam suara';
+}
+function setAiMedia(file){
+ if(!file)return;
+ const kind=aiMediaKind(file);
+ if(!kind)return notice('Ucok hanya menerima foto, video, atau suara.');
+ if(file.size>8*1024*1024)return notice('Media Ucok maksimal 8 MiB.');
+ clearAiMedia();aiMediaFile=file;aiMediaUrl=URL.createObjectURL(file);
+ const preview=$('ai-media-preview'),name=$('ai-media-name'),clear=$('ai-clear-media');
+ if(name)name.textContent=(kind==='image'?'Foto: ':kind==='video'?'Video: ':'Suara: ')+file.name+' · '+fmtBytes(file.size);
+ if(preview){
+  const tag=kind==='image'?'img':kind==='video'?'video':'audio',node=el(tag);node.src=aiMediaUrl;
+  if(tag==='img')node.alt='Pratinjau media untuk Ucok';else{node.controls=true;node.preload='metadata';node.playsInline=true}
+  preview.append(node);preview.hidden=false;
+ }
+ if(clear)clear.hidden=false;
+}
+function fileDataUrl(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error('Media tidak dapat dibaca'));reader.readAsDataURL(file)})}
+async function recordAiVoice(){
+ if(aiRecorder){aiRecorder.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return notice('Browser tidak mendukung rekam suara.');
+ try{
+  aiRecordStream=await navigator.mediaDevices.getUserMedia({audio:true});aiRecordParts=[];
+  aiRecorder=new MediaRecorder(aiRecordStream);const active=aiRecorder;
+  active.ondataavailable=e=>{if(e.data.size)aiRecordParts.push(e.data)};
+  active.onstop=()=>{const mime=active.mimeType?.split(';')[0]||'audio/webm';const file=new File(aiRecordParts,'ucok-voice-'+Date.now()+'.webm',{type:mime});aiRecordStream?.getTracks().forEach(track=>track.stop());aiRecorder=null;aiRecordStream=null;setAiMedia(file);$('ai-record-audio').textContent='Rekam suara'};
+  active.start(250);$('ai-record-audio').textContent='Stop rekam';notice('Sedang merekam suara. Maksimal 60 detik.');
+  setTimeout(()=>{if(aiRecorder===active&&active.state==='recording')active.stop()},60000);
+ }catch(e){clearAiMedia();report(e)}
 }
 function appendAiInline(parent,text){
  const value=String(text??'');
@@ -69,7 +126,9 @@ function renderUcokMessages(){
  if(!aiHistory.length){const welcome=el('div',undefined,'ai-welcome');welcome.append(el('h3','Halo, aku Ucok'),el('p','Tanyakan materi Network Programming seperti kamu mengirim pesan ke teman. Aku bisa membantu menjelaskan konsep, latihan, dan materi LMS.'),el('small','Ucok adalah asisten belajar NetPro. Jangan kirim password, token, atau data rahasia.'));dest.append(welcome);return}
  for(const item of aiHistory){
   const own=item.role==='user',bubble=el('article',undefined,'bubble ai-bubble'+(own?' own':''));
-  bubble.append(el('small',own?'Anda':'Ucok AI'),renderUcokAnswer(item.text||''));
+  bubble.append(el('small',own?'Anda':'Ucok AI'));
+  if(item.media){const kind=item.media.kind==='image'?'Foto':item.media.kind==='video'?'Video':'Suara';bubble.append(el('div',kind+' terlampir'+(item.media.name?' · '+item.media.name:' '),'ai-media-chip'))}
+  bubble.append(renderUcokAnswer(item.text||''));
   for(const source of item.sources||[]){
    const safePath=String(source).split('/').filter(Boolean).map(part=>encodeURIComponent(part)).join('/');
    const link=el('a','Materi: '+String(source));link.className='ai-source';link.href='/lms/'+safePath;bubble.append(link);
@@ -89,11 +148,21 @@ function showAiRetry(message,prompt){
  retry.id='ai-retry';retry.className='ai-retry';retry.setAttribute('aria-label','Coba kirim ulang pesan ke Ucok AI');note.after(retry);
 }
 $('ai-send-form').onsubmit=async e=>{
- e.preventDefault();const text=$('ai-text').value.trim();if(!text)return;
- clearAiRetry();
- const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
- const send=$('ai-send');send.disabled=true;$('ai-status').textContent='Sedang mengetik…';
- try{const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true});aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages()}
- catch(e){showAiRetry(friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.'),text)}
- finally{send.disabled=false;$('ai-status').textContent='Online · siap membantu'}
+ e.preventDefault();const text=$('ai-text').value.trim();if((!text&&!aiMediaFile)||aiBusy)return;
+ const last=aiHistory[aiHistory.length-1];
+ if(last?.role==='user'&&last.text===text&&!aiMediaFile&&Date.now()-(last.created||0)<5000){notice('Pesan yang sama baru saja dikirim.');return}
+ clearAiRetry();aiBusy=true;
+ const topic=$('ai-topic').value,mediaFile=aiMediaFile;let mediaPayload=null;
+ const send=$('ai-send');send.disabled=true;$('ai-status').textContent=mediaFile?'Menyiapkan media…':'Sedang mengetik…';
+ try{
+  if(mediaFile){const kind=aiMediaKind(mediaFile);mediaPayload={kind,mime:mediaFile.type,data:await fileDataUrl(mediaFile)}}
+  aiHistory.push({role:'user',text:text||'Jelaskan media ini.',media:mediaPayload?{kind:mediaPayload.kind,name:mediaFile.name,mime:mediaFile.type}:undefined,created:Date.now()});
+  saveAiHistory();$('ai-text').value='';renderUcokMessages();$('ai-status').textContent='Sedang mengetik…';
+  const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true,media:mediaPayload});
+  aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages();clearAiMedia();
+ }catch(e){showAiRetry(friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.'),text)}
+ finally{aiBusy=false;send.disabled=false;$('ai-status').textContent='Online · siap membantu'}
 };
+$('ai-media').onchange=e=>{const file=e.target.files?.[0];if(file)setAiMedia(file)};
+$('ai-record-audio').onclick=()=>recordAiVoice();
+$('ai-clear-media').onclick=()=>clearAiMedia();
