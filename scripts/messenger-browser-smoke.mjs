@@ -84,7 +84,12 @@ try{
   await checkModal('#mobile-updates','Updates · 24 jam');
   await checkModal('#mobile-calls','Riwayat panggilan');
   await checkModal('#mobile-lms','NetPro LMS');
-  await checkModal('#mobile-ai','Chat dengan Ucok');
+  await page.locator('#mobile-ai').click();
+  await page.locator('#ai-conversation').waitFor({state:'visible',timeout:5000});
+  assert.equal(await page.locator('#ai-conversation h2').innerText(),'Ucok AI');
+  assert.equal(await page.locator('#ai-text').isVisible(),true);
+  await page.locator('#mobile-chat').click();
+  await page.locator('#private-list').waitFor({state:'visible'});
 
   await page.locator('#mobile-dashboard').click();
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
