@@ -160,6 +160,7 @@ $('ai-send-form').onsubmit=async e=>{
  e.preventDefault();const text=$('ai-text').value.trim();if((!text&&!aiMediaFile)||aiBusy)return;
  const last=aiHistory[aiHistory.length-1],retrying=aiRetryBypass;aiRetryBypass=false;
  if(last?.role==='user'&&last.text===text&&!last.failed&&!aiMediaFile&&!retrying&&Date.now()-(last.created||0)<5000){notice('Pesan yang sama baru saja dikirim.');return}
+ if(retrying&&last?.role==='user'&&last.failed)aiHistory.pop();
  clearAiRetry();aiBusy=true;
  const topic=$('ai-topic').value,mediaFile=aiMediaFile;let mediaPayload=null;
  const send=$('ai-send');send.disabled=true;$('ai-text').disabled=true;$('ai-media').disabled=true;$('ai-record-audio').disabled=true;$('ai-clear-media').disabled=true;$('ai-help').disabled=true;$('ai-status').textContent=mediaFile?'Menyiapkan media…':'Sedang mengetik…';
