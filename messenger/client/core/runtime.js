@@ -13,6 +13,10 @@ async function api(path,opts={}){const headers=new Headers(opts.headers||{});hea
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
 function friendlyError(e,fallback='Terjadi kendala. Silakan coba lagi.'){const status=e?.status;if(status===401)return 'Sesi berakhir. Silakan masuk kembali.';if(status===403)return 'Aksi ini tidak diizinkan untuk role Anda.';if(status===404)return 'Data tidak ditemukan atau sudah dipindahkan.';if(status===409)return 'Permintaan bertabrakan. Muat ulang lalu coba lagi.';if(status===413)return 'File terlalu besar untuk dikirim.';if(status===429)return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.';if(status>=500)return 'Server NetPro sedang sibuk. Coba lagi sebentar.';const raw=e?.name==='AbortError'||e?.message==='AbortError'?'AbortError':e?.message||'';if(raw==='Failed to fetch'||raw==='Load failed')return 'Koneksi NetPro terputus. Coba lagi setelah jaringan stabil.';if(raw==='AbortError')return 'Permintaan terlalu lama. Silakan coba lagi.';return fallback}
 function report(e){notice(friendlyError(e))}
+function setConnectionState(online,label){const node=$('connection'),retry=$('connection-retry');if(node){node.textContent=label;node.classList.toggle('offline',!online)}if(retry)retry.hidden=online||!me}
+window.addEventListener('offline',()=>setConnectionState(false,'Offline · mencoba lagi otomatis'));
+window.addEventListener('online',()=>{setConnectionState(true,me?'Terhubung':'Belum masuk');if(me&&typeof tick==='function')tick().catch(report)});
+$('connection-retry').onclick=()=>{if(typeof tick==='function')tick().catch(report)}
 function closeModal(){if($('modal').open)$('modal').close();if(modalURL){URL.revokeObjectURL(modalURL);modalURL=null}}
 $('modal-close').onclick=closeModal;$('modal').addEventListener('close',()=>{if($('modal').open)return;if(modalURL){URL.revokeObjectURL(modalURL);modalURL=null}$('modal-body').replaceChildren()});
 function modal(title,...children){closeModal();$('modal-title').textContent=title;$('modal-body').replaceChildren(...children);$('modal').showModal()}
