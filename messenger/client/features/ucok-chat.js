@@ -1,5 +1,6 @@
 let aiChatActive=false;
 let aiHistory=[];
+let aiRetryPrompt='';
 function aiKey(){return me?.id?'netpro:ucok-chat:'+me.id:null}
 function loadAiHistory(){try{const raw=aiKey()&&localStorage.getItem(aiKey());aiHistory=raw?JSON.parse(raw):[];if(!Array.isArray(aiHistory))aiHistory=[]}catch{aiHistory=[]}}
 function saveAiHistory(){try{const key=aiKey();if(key)localStorage.setItem(key,JSON.stringify(aiHistory.slice(-100)))}catch{}}
@@ -80,11 +81,19 @@ function renderUcokMessages(){
 $('ai-options-toggle').onclick=()=>{const node=$('ai-options'),hidden=!node.hidden;node.hidden=hidden;$('ai-options-toggle').setAttribute('aria-expanded',String(!hidden))};
 $('ai-new-chat').onclick=()=>{if(!aiHistory.length){renderUcokMessages();return}if(confirm('Mulai chat Ucok baru? Riwayat di perangkat ini akan dihapus.')){aiHistory=[];saveAiHistory();renderUcokMessages()}};
 $('ai-help').onclick=()=>{$('ai-text').value='Jelaskan konsep subnetting dengan contoh sederhana';$('ai-text').focus()};
+function clearAiRetry(){aiRetryPrompt='';$('ai-consent-note').textContent='';$('ai-retry')?.remove()}
+function showAiRetry(message,prompt){
+ const note=$('ai-consent-note');note.textContent=message;aiRetryPrompt=prompt;
+ $('ai-retry')?.remove();
+ const retry=btn('Coba lagi',()=>{$('ai-text').value=aiRetryPrompt;$('ai-text').focus();clearAiRetry()});
+ retry.id='ai-retry';retry.className='ai-retry';retry.setAttribute('aria-label','Coba kirim ulang pesan ke Ucok AI');note.after(retry);
+}
 $('ai-send-form').onsubmit=async e=>{
  e.preventDefault();const text=$('ai-text').value.trim();if(!text)return;
+ clearAiRetry();
  const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
- const send=$('ai-send');send.disabled=true;$('ai-status').textContent='Sedang mengetik…';$('ai-consent-note').textContent='';
+ const send=$('ai-send');send.disabled=true;$('ai-status').textContent='Sedang mengetik…';
  try{const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true});aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages()}
- catch(e){$('ai-consent-note').textContent=friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.')}
+ catch(e){showAiRetry(friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.'),text)}
  finally{send.disabled=false;$('ai-status').textContent='Online · siap membantu'}
 };
