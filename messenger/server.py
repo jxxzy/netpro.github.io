@@ -177,7 +177,10 @@ def service_status():
     drive=DRIVE.status()
     tcp=bool(TCP.stats()["online"])
     ftp=bool(FTP.ready)
-    turn=bool(turn_configured())
+    static_turn=all(os.environ.get(k) for k in ("TURN_URL","TURN_USERNAME","TURN_PASSWORD"))
+    runtime_turn_failure=turn_runtime_failure()
+    turn=bool(static_turn or (turn_configured() and not runtime_turn_failure))
+    turn_status="configured" if turn else ("credential_generation_failed" if runtime_turn_failure else "not_configured")
     ai_config=bool(ai_configured())
     ai_probe=ai_status()["probe"]
     core_blockers=[]
@@ -190,7 +193,8 @@ def service_status():
         acceptance_blockers.append("storage:not_google_drive")
     elif drive["reason"]!="verified" or drive["probe"].get("state")!="pass":
         acceptance_blockers.append("storage:roundtrip_unverified")
-    if not turn: acceptance_blockers.append("turn:not_configured")
+    if not turn:
+        acceptance_blockers.append("turn:"+turn_status)
     if ai_config and ai_probe.get("state")!="pass":
         acceptance_blockers.append("nvidia_ai:probe_failed")
     return dict(
@@ -209,6 +213,7 @@ def service_status():
         group_calls=True,
         lms=True,
         turn_configured=turn,
+        turn_status=turn_status,
         nvidia_ai_configured=ai_config,
         nvidia_ai_probe=ai_probe,
         release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
@@ -498,6 +503,14 @@ def turn_configured():
 _turn_cache={}
 _turn_auth_failures={} # provider configuration fingerprint -> (retry time, HTTP status)
 _turn_cache_lock=threading.Lock()
+
+def turn_runtime_failure():
+    with _turn_cache_lock:
+        current=time.monotonic()
+        return any(
+            isinstance(value,tuple) and len(value)>=1 and value[0]>current
+            for value in _turn_auth_failures.values()
+        )
 
 @app.get("/api/ice")
 @auth
