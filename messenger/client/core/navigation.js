@@ -61,3 +61,39 @@ if(mobileRoleDashboard)mobileRoleDashboard.onclick=event=>{
   setMobileNav('mobileDashboard');
   Promise.resolve(openRoleDashboard()).catch(report);
 };
+
+// Mobile bottom navigation uses direct handler invocation so it remains functional when
+// desktop navigation controls are hidden by responsive CSS. This avoids relying on a
+// synthetic click against a display:none target on mobile browsers.
+function invokeNavigationHandler(targetId){
+  const target=$(targetId);
+  if(!target||typeof target.onclick!=='function')return;
+  try{
+    const result=target.onclick.call(target);
+    if(result&&typeof result.catch==='function')result.catch(report);
+  }catch(error){report(error)}
+}
+function bindMobileBottomNavigation(){
+  const actions={
+    'mobile-chat':()=>invokeNavigationHandler('nav-chats'),
+    'mobile-updates':()=>invokeNavigationHandler('nav-updates'),
+    'mobile-calls':()=>invokeNavigationHandler('nav-calls'),
+    'mobile-lms':()=>invokeNavigationHandler('nav-lms'),
+    'mobile-ai':()=>invokeNavigationHandler('nav-ai'),
+    'mobile-dashboard':()=>openRoleDashboard()
+  };
+  for(const [id,action] of Object.entries(actions)){
+    const node=$(id);
+    if(!node)continue;
+    node.type='button';
+    node.onclick=event=>{
+      event?.preventDefault();
+      setMobileNav(id);
+      try{
+        const result=action();
+        if(result&&typeof result.catch==='function')result.catch(report);
+      }catch(error){report(error)}
+    };
+  }
+}
+bindMobileBottomNavigation();
