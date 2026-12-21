@@ -595,3 +595,6 @@ body:has(#workspace:not([hidden])) footer{padding-bottom:calc(82px + env(safe-ar
  #ai-media-preview img,#ai-media-preview video{max-height:140px}
  #ai-consent-note{max-width:24ch}
 }
+
+input[aria-invalid=true],textarea[aria-invalid=true],select[aria-invalid=true]{border-color:#b3261e!important;box-shadow:0 0 0 3px rgba(179,38,30,.18)!important}
+.settings-hero h2{margin:4px 0 8px;font-size:clamp(28px,4vw,46px)}
