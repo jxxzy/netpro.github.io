@@ -1,10 +1,11 @@
 """Private framed TCP chat transport with bounded concurrency and safe recovery.
 
-The socket is loopback-only and authenticated with a process-local HMAC ticket.
+The socket is loopback-only and authenticated with a per-frame HMAC signature.
 The public Messenger API remains HTTP; this transport is an internal commit bridge.
 Frames are: 4-byte big-endian JSON length + UTF-8 JSON object.
 """
 import atexit
+import hashlib
 import hmac
 import json
 import secrets
@@ -16,6 +17,7 @@ import time
 from collections import deque
 
 LIMIT = 65536
+PROTOCOL_VERSION = 1
 DEFAULT_TIMEOUT = 20
 DEFAULT_CLIENTS = 16
 DEFAULT_RETRIES = 2
@@ -64,6 +66,16 @@ def send(sock, obj):
     sock.sendall(struct.pack("!I", len(raw)) + raw)
 
 
+def _auth_payload(ticket, message):
+    encoded = json.dumps(
+        {"ticket": ticket, "message": message},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return str(PROTOCOL_VERSION).encode("ascii") + b"\0" + encoded
+
+
 class TCPChat:
     def __init__(
         self,
@@ -76,7 +88,7 @@ class TCPChat:
         if not callable(commit):
             raise TypeError("TCP commit handler must be callable")
         self.commit = commit
-        self.key = secrets.token_urlsafe(32)
+        self.key = secrets.token_bytes(32)
         self.timeout = max(1, int(timeout))
         self.max_clients = max(1, int(max_clients))
         self.retries = max(0, int(retries))
@@ -108,18 +120,24 @@ class TCPChat:
                 try:
                     self.request.settimeout(bridge.timeout)
                     packet = receive(self.request)
-                    supplied_key = packet.get("key")
-                    if not isinstance(supplied_key, str) or not hmac.compare_digest(
-                        supplied_key, bridge.key
-                    ):
-                        raise PermissionError("Invalid transport key")
+                    if packet.get("version") != PROTOCOL_VERSION:
+                        raise FrameError("Unsupported transport version")
                     ticket = packet.get("ticket")
+                    supplied_auth = packet.get("auth")
                     if (
                         not isinstance(ticket, str)
                         or not ticket
                         or len(ticket) > MAX_TICKET
+                        or not isinstance(supplied_auth, str)
                     ):
-                        raise FrameError("Invalid ticket")
+                        raise FrameError("Invalid transport authentication")
+                    expected_auth = hmac.new(
+                        bridge.key,
+                        _auth_payload(ticket, packet.get("message")),
+                        hashlib.sha256,
+                    ).hexdigest()
+                    if not hmac.compare_digest(supplied_auth, expected_auth):
+                        raise PermissionError("Invalid transport signature")
                     with bridge.lock:
                         payload = bridge.pending.get(ticket)
                     if payload is None or packet.get("message") != payload[0]:
@@ -191,6 +209,11 @@ class TCPChat:
                 raise RuntimeError("TCP queue full")
             self.pending[ticket] = payload
 
+        signature = hmac.new(
+            self.key,
+            _auth_payload(ticket, metadata),
+            hashlib.sha256,
+        ).hexdigest()
         last = None
         try:
             for attempt in range(self.retries + 1):
@@ -204,8 +227,9 @@ class TCPChat:
                         send(
                             sock,
                             {
-                                "key": self.key,
+                                "version": PROTOCOL_VERSION,
                                 "ticket": ticket,
+                                "auth": signature,
                                 "message": metadata,
                             },
                         )
@@ -245,6 +269,7 @@ class TCPChat:
                 "capacity": self.max_clients,
                 "queue": len(self.pending),
                 "framing": "uint32-big-endian-json",
+                "authentication": "hmac-sha256-per-frame",
                 "timeout_seconds": self.timeout,
                 "retries": self.retries,
                 "events": list(self.events),
