@@ -19,7 +19,7 @@ main{max-width:1360px;padding:18px 20px 24px}
 .identity .role-pill{display:inline-block}
 .identity>button{font-size:12px;padding:7px 9px;background:transparent}
 .mobile-more{display:none}
-.app-nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:0;padding:10px 12px;border-bottom:1px solid var(--line);background:#f5faf9}
+.app-nav{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:0;padding:10px 12px;border-bottom:1px solid var(--line);background:#f5faf9}
 .app-nav button{min-height:38px;padding:6px 3px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:11px}
 .app-nav button:hover,.app-nav button:focus-visible,.app-nav button.active{background:var(--soft);color:var(--accent-strong);border-color:#bfe7df}
 .account-tools{padding:9px 12px;border-bottom:1px solid var(--line);gap:6px}
@@ -34,6 +34,9 @@ main{max-width:1360px;padding:18px 20px 24px}
 .chat-tabs button{border-radius:10px;padding:9px 6px;background:#f7fbfb}
 .inbox-filter{padding:0 12px;margin:6px 0 8px;font-size:11px}
 .inbox-filter input{margin-top:4px;border-radius:10px;background:#f7fbfb}
+.inbox-filters{display:flex;gap:6px;overflow:auto;padding:0 12px 8px;border-bottom:1px solid var(--line)}
+.inbox-filters button{flex:none;border:1px solid var(--line);border-radius:999px;background:#f7fbfb;color:var(--muted);font-size:11px;padding:7px 10px}
+.inbox-filters button:hover,.inbox-filters button:focus-visible,.inbox-filters button.active{background:var(--soft);border-color:#bfe7df;color:var(--accent-strong)}
 #private-list,#group-list{display:flex;flex:1;min-height:0;flex-direction:column;padding:0 12px 12px;overflow:hidden}
 #private-list h2,#group-list h2{font-size:13px;letter-spacing:.02em;color:var(--muted);margin:8px 0}
 #contacts,#groups{overflow:auto;min-height:0;padding-right:2px}
@@ -94,6 +97,7 @@ footer{color:var(--muted)}
   #results{max-height:120px}
   .chat-tabs{padding:10px 12px 6px}
   .inbox-filter{padding:0 12px}
+  .inbox-filters{padding-left:12px;padding-right:12px}
   #private-list,#group-list{padding:0 12px 12px}
   #private-list h2,#group-list h2{font-size:14px;margin-top:10px}
   #workspace:not(.focus-chat):not(.dashboard-view) .chat{display:none}
