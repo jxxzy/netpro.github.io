@@ -114,6 +114,7 @@ def install(app,auth,body,fail,rate,conn,now):
         if selected not in (None,"auto") and (not isinstance(selected,str) or selected not in models()):return fail("Model AI tidak didukung")
         if selected=="auto":selected=None
         if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=4000:return fail("Pertanyaan 1–4000 karakter")
+        if x.get("consent") is not True:return fail("Persetujuan pemrosesan NVIDIA diperlukan")
         if not isinstance(topic,str) or (topic and not TOPIC.fullmatch(topic)):return fail("Topik tidak valid")
         lesson,sources=retrieve(prompt,topic)
         if not rate("ai:"+str(g.uid),6,60) or not rate("ai-global",40,60):return fail("Batas permintaan AI tercapai",429)
