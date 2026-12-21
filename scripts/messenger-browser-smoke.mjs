@@ -88,7 +88,15 @@ try{
   await page.locator('#ai-conversation').waitFor({state:'visible',timeout:5000});
   assert.equal(await page.locator('#ai-conversation h2').innerText(),'Ucok AI');
   assert.equal(await page.locator('#ai-text').isVisible(),true);
+  assert.equal(await page.locator('#ai-consent').count(),0);
   await page.locator('#mobile-chat').click();
+  await page.locator('#private-list').waitFor({state:'visible'});
+  await page.locator('[data-inbox-filter="private"]').click();
+  assert.equal(await page.locator('[data-inbox-filter="private"]').getAttribute('aria-pressed'),'true');
+  await page.locator('[data-inbox-filter="group"]').click();
+  await page.locator('#group-list').waitFor({state:'visible'});
+  await page.locator('[data-inbox-filter="all"]').click();
+  await page.locator('[data-inbox-filter="private"]').click();
   await page.locator('#private-list').waitFor({state:'visible'});
 
   await page.locator('#mobile-dashboard').click();
