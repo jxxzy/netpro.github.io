@@ -765,6 +765,19 @@ def admin_action(target):
                 c.rollback();return fail("Role atau status akun tidak sesuai",409)
             c.execute("UPDATE users SET role=? WHERE id=?",(new,target))
             detail=expected+" → "+new
+        elif action=="revoke_sessions":
+            if actor["role"]!="superadmin":
+                c.rollback();return fail("Hanya superadmin dapat mencabut sesi",403)
+            count=c.execute("DELETE FROM sessions WHERE user_id=?",(target,)).rowcount
+            detail="Sesi dicabut: "+str(count)
+        elif action=="edit_name":
+            if actor["role"]!="superadmin":
+                c.rollback();return fail("Hanya superadmin dapat mengedit akun",403)
+            name=txt(x.get("name",""),60).strip()
+            if not name:
+                c.rollback();return fail("Nama wajib diisi",400)
+            c.execute("UPDATE users SET name=? WHERE id=?",(name,target))
+            detail="Nama akun diperbarui"
         elif action in ("suspend","activate"):
             flag=int(action=="suspend")
             if subject["suspended"]==flag:
