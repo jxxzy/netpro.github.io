@@ -6,6 +6,7 @@ const emoji=['👍','❤️','😂','😮','😢','🙏','🔥','🎉','😀','�
 let dashboardEpoch=0,accountCursor=0,accountQuery='';
 let contactSignature='',draftKey='',draftId='',olderCursor=null,olderMessages=[],selecting=false,selected=new Set(),lastTyping=0,recordedFile=null,recorder=null,recordStream=null,recordParts=[],ringTimer=null,ringContext=null,frontCamera=true;
 let me=null,peer=null,contacts=[],messages=[],reply=null,register=false,polling=false,timer=null,signature='',notifySeen=new Map(),initialContacts=false,modalURL=null,call=null,pc=null,stream=null,signalCursor=0,pendingICE=[],callBusy=false,offered=false,callPoll=false,callEpoch=0;
+let inboxFilter='all';
 let authEpoch=0;
 let noticeTimer=null;const notice=t=>{clearTimeout(noticeTimer);$('notice').textContent=t||'';if(t)noticeTimer=setTimeout(()=>{$('notice').textContent=''},7000)};
 async function api(path,opts={}){const headers=new Headers(opts.headers||{});headers.set('X-NetPro','1');if(opts.body&&!(opts.body instanceof FormData))headers.set('Content-Type','application/json');const r=await fetch('/api/'+path,{...opts,headers,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(path==='ai/chat'?50000:30000)});if(!r.ok){let s='HTTP '+r.status;try{s=(await r.json()).error||s}catch{}const e=Error(s);e.status=r.status;throw e}return r.json()}
