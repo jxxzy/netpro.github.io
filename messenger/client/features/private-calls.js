@@ -110,7 +110,10 @@ async function sampleCallMedia(active,groupEntry=null){
 }
 function recoveryIceServers(servers,attempt){
  if(attempt<1)return servers;
- if(attempt>=3){const tls=servers.map(s=>({...s,urls:(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>typeof u==='string'&&/^turns:.*:443(?:\?|$)/i.test(u))})).filter(s=>s.urls.length);if(tls.length&&attempt%2===1)return tls;}
+ // After several relay-only attempts, return the complete ICE set so a
+ // restrictive or temporarily unavailable TURN path cannot strand the call.
+ if(attempt>=4)return servers;
+ if(attempt>=3){const tls=servers.map(s=>({...s,urls:(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>typeof u==='string'&&/^turns:.*:443(?:\\?|$)/i.test(u))})).filter(s=>s.urls.length);if(tls.length&&attempt%2===1)return tls;}
  const reliable=servers.map(s=>({...s,urls:(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>typeof u==='string'&&(u.startsWith('turns:')||(/^turn:/.test(u)&&/transport=tcp/i.test(u))))})).filter(s=>s.urls.length);
  return reliable.length?reliable:servers;
 }
@@ -127,12 +130,13 @@ async function recoverPrivateICE(){
   const cfg=await api('ice');
   if(pc!==active||call?.id!==cid||active.signalingState!=='stable')return;
   iceProvider=cfg.provider||'stun';
-  active.setConfiguration({...active.getConfiguration(),iceServers:recoveryIceServers(cfg.iceServers,iceRecoveryAttempts),iceTransportPolicy:cfg.turn?'relay':'all'});
+  const policy=cfg.turn&&iceRecoveryAttempts<4?'relay':'all';
+  active.setConfiguration({...active.getConfiguration(),iceServers:recoveryIceServers(cfg.iceServers,iceRecoveryAttempts),iceTransportPolicy:policy});
   const offer=await active.createOffer({iceRestart:true});
   if(pc!==active||call?.id!==cid)return;
   await active.setLocalDescription(offer);
   await post('signals/'+cid,{type:'offer',payload:active.localDescription.toJSON()});
-  $('call-state').textContent='Memulihkan koneksi…';
+  $('call-state').textContent=policy==='relay'?'Memulihkan koneksi relay…':'TURN tidak merespons; mencoba koneksi langsung/STUN…';
  }catch(e){if(pc===active&&active.signalingState==='have-local-offer')try{await active.setLocalDescription({type:'rollback'})}catch{};report(e)}
 }
 async function tickCalls(){if(callPoll||callBusy||!me||meshCall||meshBusy)return;callPoll=true;try{const r=await api('calls');if(!me)return;if(!call){const c=r.calls.find(c=>c.state==='ringing'&&c.callee===me.id);if(c){showCall(c,true);notify('Panggilan masuk',c.kind==='video'?'Video call':'Telepon')}}else{const c=r.calls.find(x=>x.id===call.id);if(!c||c.state==='ended'){resetCall();notice('Panggilan berakhir')}else{call=c;if(c.state==='accepted'&&pc&&Date.now()-lastHeartbeat>15000){await post('calls/'+c.id+'/heartbeat',{});lastHeartbeat=Date.now()}if(pc){await handleSignals();if(c.state==='accepted'&&pc?.connectionState==='connected')await sampleCallMedia(pc);if(c.state==='accepted'&&pc&&pc.connectionState!=='connected'){iceConnectAt=iceConnectAt||Date.now();await recoverPrivateICE();if(Date.now()-iceConnectAt>60000)$('call-state').textContent='Koneksi belum berhasil ('+iceProvider+'). Akhiri panggilan dan coba lagi.'}}}}}catch(e){report(e)}finally{callPoll=false}}
