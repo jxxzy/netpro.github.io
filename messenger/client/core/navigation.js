@@ -42,3 +42,22 @@ function hardenNavigation(){
   }
 }
 hardenNavigation();
+
+
+// Mobile Dashboard must invoke the role dashboard directly; the desktop button is hidden on small screens.
+function openRoleDashboard(){
+  if(typeof openDashboard!=='function'){
+    notice('Dashboard belum siap. Muat ulang aplikasi lalu coba lagi.');
+    return;
+  }
+  accountCursor=0;
+  return openDashboard();
+}
+const roleDashboard=$('dashboard');
+if(roleDashboard)roleDashboard.onclick=()=>Promise.resolve(openRoleDashboard()).catch(report);
+const mobileRoleDashboard=$('mobile-dashboard');
+if(mobileRoleDashboard)mobileRoleDashboard.onclick=event=>{
+  event?.preventDefault();
+  setMobileNav('mobileDashboard');
+  Promise.resolve(openRoleDashboard()).catch(report);
+};
