@@ -23,7 +23,16 @@ DATA=Path(os.environ.get("DATA_DIR",str(ROOT/"data")))
 DATA.mkdir(parents=True,exist_ok=True)
 DB=DATA/"chat.sqlite3"
 MAX=10*1024*1024
-QUOTA=250*1024*1024
+DEFAULT_QUOTA_MB=400
+def storage_quota_bytes():
+    raw=os.environ.get("NETPRO_STORAGE_QUOTA_MB",str(DEFAULT_QUOTA_MB))
+    try:
+        megabytes=int(raw)
+    except (TypeError,ValueError):
+        megabytes=DEFAULT_QUOTA_MB
+    megabytes=max(64,min(megabytes,4096))
+    return megabytes*1024*1024
+QUOTA=storage_quota_bytes()
 app=Flask(__name__,static_folder=None)
 app.config["MAX_CONTENT_LENGTH"]=MAX+1024*1024
 app.config["JSON_SORT_KEYS"]=False
