@@ -44,3 +44,46 @@ button:disabled{opacity:.65;cursor:not-allowed}
  dialog{max-width:calc(100vw - 24px);max-height:85dvh}
 }
 @media(max-width:360px){.dash-stats{grid-template-columns:minmax(0,1fr)}.app-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Original NetPro messenger shell: familiar workflow, independent visual language. */
+body{background:linear-gradient(180deg,#dceff0 0 96px,var(--bg) 96px);min-height:100vh}
+header{position:sticky;top:0;z-index:20;box-shadow:0 2px 12px #092f3a1c}
+#workspace{grid-template-columns:344px minmax(0,1fr);min-height:calc(100vh - 104px);box-shadow:0 10px 34px #17404b18}
+aside{background:var(--panel);padding:14px 12px}
+.identity{padding:8px 6px 14px;border-bottom:1px solid var(--line)}
+.identity .avatar{width:48px;height:48px;box-shadow:inset 0 0 0 3px var(--soft)}
+.role-pill{text-transform:capitalize;letter-spacing:.02em}
+.app-nav{padding:6px;background:var(--bg);border-radius:14px}
+.app-nav button{border-radius:10px;background:transparent}
+.app-nav button:hover,.app-nav button:focus-visible{background:var(--soft)}
+.account-tools{padding:6px 0}
+.account-tools button{flex:1 1 90px}
+#search-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:end;margin:12px 0}
+#search-form label{margin:0}
+#search-form button{min-height:44px}
+.chat{background:var(--panel)}
+#empty{max-width:480px;padding:48px 24px}
+#empty h1{font-size:clamp(24px,4vw,36px)}
+.chat-header{padding:14px 18px;min-height:72px}
+.chat-header>div:first-child{min-width:180px;flex:1}
+.chat-header .actions{justify-content:flex-end}
+#messages,#group-messages{height:calc(100vh - 330px);min-height:320px;padding:22px clamp(14px,4vw,56px)}
+.bubble{max-width:min(680px,88%);padding:11px 14px;border-radius:16px 16px 16px 5px}
+.bubble.own{border-radius:16px 16px 5px 16px}
+#send-form,#group-send-form{background:var(--panel);padding:12px 18px}
+.compose-tools{align-items:center}
+.compose textarea{min-height:46px}
+footer{max-width:1250px;margin:auto}
+@media(max-width:730px){
+ body{background:var(--bg)}
+ header{position:relative}
+ #workspace{display:block;min-height:calc(100vh - 70px);box-shadow:none;border-radius:12px}
+ aside{max-height:none;border-bottom:1px solid var(--line)}
+ .chat{min-height:70vh}
+ #messages,#group-messages{height:52dvh;min-height:250px;padding:16px 10px}
+ .chat-header{padding:12px 10px}
+ .chat-header .actions{justify-content:stretch}
+ #send-form,#group-send-form{padding:10px}
+ #search-form{grid-template-columns:minmax(0,1fr) auto}
+ footer{padding:12px 8px}
+}
