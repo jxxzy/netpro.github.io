@@ -63,6 +63,17 @@ class NvidiaProbeRetryTest(unittest.TestCase):
         self.assertEqual(complete.call_count,2)
         sleep.assert_called_once()
 
+    def test_auto_mode_falls_back_after_model_rate_limit(self):
+        from unittest.mock import patch
+        from messenger import nvidia_ai
+        with patch.object(nvidia_ai,"complete",side_effect=[(None,429),("OK",200)]) as complete:
+            answer,code,used=nvidia_ai.complete_multi(
+                [{"role":"user","content":"test"}],
+                candidates=["provider/first","provider/second"],
+            )
+        self.assertEqual((answer,code,used),("OK",200,"provider/second"))
+        self.assertEqual(complete.call_count,2)
+
 class MessengerTest(unittest.TestCase):
     def setUp(self):
         self.a=app.test_client()
