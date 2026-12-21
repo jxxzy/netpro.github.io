@@ -742,6 +742,23 @@ def admin_users():
         "online":not x["suspended"] and x["seen"]>now()-20} for x in rows[:50]],
         next=rows[49]["id"] if len(rows)>50 else None)
 
+@app.post("/api/admin/users")
+@auth
+def admin_create_user():
+    if g.role!="superadmin": return fail("Hanya superadmin dapat membuat akun",403)
+    if not rate("admin-create:"+str(g.uid),10,60): return fail("Batas pembuatan akun",429)
+    x=body();u=txt(x.get("username",""),24).lower();n=txt(x.get("name",""),60);p=x.get("password")
+    if not re.fullmatch(r"[a-z0-9_]{3,24}",u) or not n or not isinstance(p,str) or not 12<=len(p)<=128:
+        return fail("Username 3–24 karakter, nama wajib, password 12–128 karakter",400)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        target=c.execute("INSERT INTO users(username,password,name,seen) VALUES(?,?,?,?)",(u,generate_password_hash(p),n,0)).lastrowid
+        audit(g.uid,target,"create_user","Akun user dibuat");c.commit()
+        return jsonify(ok=True,id=target),201
+    except sqlite3.IntegrityError:
+        c.rollback();return fail("Username sudah digunakan",409)
+    except: c.rollback();raise
+
 @app.post("/api/admin/users/<int:target>")
 @auth
 def admin_action(target):
@@ -765,6 +782,15 @@ def admin_action(target):
                 c.rollback();return fail("Role atau status akun tidak sesuai",409)
             c.execute("UPDATE users SET role=? WHERE id=?",(new,target))
             detail=expected+" → "+new
+        elif action=="reset_password":
+            if actor["role"]!="superadmin":
+                c.rollback();return fail("Hanya superadmin dapat reset password",403)
+            password=x.get("password")
+            if not isinstance(password,str) or not 12<=len(password)<=128:
+                c.rollback();return fail("Password baru 12–128 karakter",400)
+            c.execute("UPDATE users SET password=? WHERE id=?",(generate_password_hash(password),target))
+            c.execute("DELETE FROM sessions WHERE user_id=?",(target,))
+            detail="Password direset dan seluruh sesi dicabut"
         elif action=="revoke_sessions":
             if actor["role"]!="superadmin":
                 c.rollback();return fail("Hanya superadmin dapat mencabut sesi",403)
