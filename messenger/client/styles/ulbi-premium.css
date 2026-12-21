@@ -353,3 +353,6 @@ html,body{min-width:0;min-height:100%;overflow-x:hidden}
   .chat-header .actions::-webkit-scrollbar,.chat-toolbar::-webkit-scrollbar,.compose-tools::-webkit-scrollbar{height:4px}
   .chat-header .actions::-webkit-scrollbar-thumb,.chat-toolbar::-webkit-scrollbar-thumb,.compose-tools::-webkit-scrollbar-thumb{background:var(--np-line);border-radius:99px}
 }
+
+.ai-retry{min-height:34px!important;margin-top:6px;padding:6px 10px!important;border-color:var(--np-orange)!important;color:var(--np-orange-dark)!important;background:#fff3e8!important;font-size:12px}
+:root[data-theme="dark"] .ai-retry{background:#49311f!important;color:#ffd8b3!important}
