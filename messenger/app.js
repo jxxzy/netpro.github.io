@@ -155,19 +155,25 @@ async function sampleCallMedia(active,groupEntry=null){
   }
  }catch{}
 }
+function recoveryIceServers(servers,attempt){
+ if(attempt<2)return servers;
+ const reliable=servers.map(s=>({...s,urls:(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>typeof u==='string'&&(u.startsWith('turns:')||(/^turn:/.test(u)&&/transport=tcp/i.test(u))))})).filter(s=>s.urls.length);
+ return reliable.length?reliable:servers;
+}
+window.addEventListener('online',()=>{if(pc&&call){iceDisconnectedAt=Date.now()-5000;iceConnectAt=Date.now()-18000;recoverPrivateICE().catch(report)}});
 async function recoverPrivateICE(){
  if(!pc||!call||call.state!=='accepted'||call.caller!==me?.id)return;
  const active=pc,cid=call.id,t=Date.now();
  if(!['failed','disconnected','connecting','new'].includes(active.connectionState))return;
  if(['connecting','new'].includes(active.connectionState)&&(!iceConnectAt||t-iceConnectAt<18000))return;
  if(active.connectionState==='disconnected'&&t-iceDisconnectedAt<5000)return;
- if(active.signalingState!=='stable'||iceRecoveryAttempts>=3||t-iceRecoveryAt<12000)return;
+ if(active.signalingState!=='stable'||iceRecoveryAttempts>=5||t-iceRecoveryAt<12000)return;
  iceRecoveryAt=t;iceRecoveryAttempts++;
  try{
   const cfg=await api('ice');
   if(pc!==active||call?.id!==cid||active.signalingState!=='stable')return;
   iceProvider=cfg.provider||'stun';
-  active.setConfiguration({...active.getConfiguration(),iceServers:cfg.iceServers,iceTransportPolicy:cfg.turn&&iceRecoveryAttempts===1?'relay':'all'});
+  active.setConfiguration({...active.getConfiguration(),iceServers:recoveryIceServers(cfg.iceServers,iceRecoveryAttempts),iceTransportPolicy:cfg.turn?'relay':'all'});
   const offer=await active.createOffer({iceRestart:true});
   if(pc!==active||call?.id!==cid)return;
   await active.setLocalDescription(offer);
