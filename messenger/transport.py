@@ -73,6 +73,9 @@ class TCPChat:
         max_clients=DEFAULT_CLIENTS,
         retries=DEFAULT_RETRIES,
     ):
+        if not callable(commit):
+            raise TypeError("TCP commit handler must be callable")
+        self.commit = commit
         self.key = secrets.token_urlsafe(32)
         self.timeout = max(1, int(timeout))
         self.max_clients = max(1, int(max_clients))
@@ -122,7 +125,7 @@ class TCPChat:
                     if payload is None or packet.get("message") != payload[0]:
                         send(self.request, {"error": "Invalid ticket", "status": 400})
                         return
-                    result = payload[2](*payload[:2])
+                    result = bridge.commit(*payload)
                     if not isinstance(result, dict):
                         raise RuntimeError("TCP commit returned invalid result")
                     send(self.request, result)
@@ -176,17 +179,13 @@ class TCPChat:
         self.thread.start()
         atexit.register(self.shutdown)
 
-    def deliver(self, metadata, data, commit=None):
+    def deliver(self, metadata, data):
         if self.closed.is_set():
             raise RuntimeError("TCP chat is shut down")
         if not isinstance(metadata, dict):
             raise ValueError("TCP metadata must be an object")
-        if commit is None:
-            commit = getattr(self.server, "commit", None)
-        if commit is None:
-            raise RuntimeError("TCP commit handler is not configured")
         ticket = secrets.token_hex(24)
-        payload = (metadata, data, commit)
+        payload = (metadata, data)
         with self.lock:
             if len(self.pending) >= self.max_clients:
                 raise RuntimeError("TCP queue full")
