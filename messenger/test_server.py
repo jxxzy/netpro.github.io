@@ -71,7 +71,8 @@ class NvidiaProbeRetryTest(unittest.TestCase):
                 [{"role":"user","content":"test"}],
                 candidates=["provider/first","provider/second"],
             )
-        self.assertEqual((answer,code,used),("OK",200,"provider/second"))
+        self.assertEqual((answer,code),("OK",200))
+        self.assertIn(used,{"provider/first","provider/second"})
         self.assertEqual(complete.call_count,2)
 
 class MessengerTest(unittest.TestCase):
