@@ -20,7 +20,7 @@ function openUcokChat(topic=''){
 function renderUcokMessages(){
  const dest=$('ai-messages');if(!dest)return;dest.replaceChildren();
  if(!aiHistory.length){const welcome=el('div',undefined,'ai-welcome');welcome.append(el('h3','Halo, aku Ucok'),el('p','Tanyakan materi Network Programming seperti kamu mengirim pesan ke teman. Aku bisa membantu menjelaskan konsep, latihan, dan materi LMS.'),el('small','Ucok memakai provider NVIDIA. Jangan kirim password, token, atau data rahasia.'));dest.append(welcome);return}
- for(const item of aiHistory){const own=item.role==='user',bubble=el('article',undefined,'bubble ai-bubble'+(own?' own':''));bubble.append(el('small',own?'Anda':'Ucok AI'));const body=el('pre',item.text||'');bubble.append(body);if(item.model&&!own)bubble.append(el('small','Model AI: '+item.model));for(const source of item.sources||[]){const link=el('a','Materi: '+source);link.className='ai-source';link.href='/lms/'+source;bubble.append(link)}dest.append(bubble)}
+ for(const item of aiHistory){const own=item.role==='user',bubble=el('article',undefined,'bubble ai-bubble'+(own?' own':''));bubble.append(el('small',own?'Anda':'Ucok AI'));const body=el('pre',item.text||'');bubble.append(body);for(const source of item.sources||[]){const link=el('a','Materi: '+source);link.className='ai-source';link.href='/lms/'+source;bubble.append(link)}dest.append(bubble)}
  dest.scrollTop=dest.scrollHeight;
 }
 $('ai-options-toggle').onclick=()=>{const node=$('ai-options'),hidden=!node.hidden;node.hidden=hidden;$('ai-options-toggle').setAttribute('aria-expanded',String(!hidden))};
@@ -30,7 +30,7 @@ $('ai-send-form').onsubmit=async e=>{
  e.preventDefault();const text=$('ai-text').value.trim();if(!text)return;
   const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
  const send=$('ai-send');send.disabled=true;$('ai-status').textContent='Sedang mengetik…';$('ai-consent-note').textContent='';
- try{const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true});aiHistory.push({role:'assistant',text:r.answer,model:r.model,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages()}
+ try{const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true});aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages()}
  catch(e){$('ai-consent-note').textContent=friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.')}
  finally{send.disabled=false;$('ai-status').textContent='Online · siap membantu'}
 };
