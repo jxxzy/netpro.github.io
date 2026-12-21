@@ -1031,7 +1031,7 @@ def admin_message_payload(row):
     if "sender_name" in row.keys(): d.update(sender_name=row["sender_name"],sender_username=row["username"])
     if row["deleted"]:
         d.update(text="",redacted=True,reason="deleted",filename="",mime="",size=None)
-    elif row.get("once",0):
+    elif ("once" in row.keys() and row["once"]):
         d.update(text="",redacted=True,reason="view_once",filename="",mime="",size=None)
     elif row["kind"]=="file":
         d.update(text="",attachment_metadata=True,attachment_available=False)
