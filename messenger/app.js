@@ -210,8 +210,33 @@ async function openDashboard(){if(!me)return;resetGroup(false);$('focus-chat').h
 }
 async function loadAccounts(generation){const list=$('admin-user-list');if(!list)return;const r=await api('admin/users?q='+encodeURIComponent(accountQuery)+'&after='+accountCursor);if(generation!==dashboardEpoch||!$('admin-user-list'))return;list.replaceChildren();for(const u of r.users){const row=el('div',undefined,'dash-user');const details=el('div');details.append(el('b',u.name+' (@'+u.username+')'),el('small',(ROLE_LABEL[u.role]||u.role)+' · '+(u.suspended?'Nonaktif':u.online?'Online':'Aktif')));const controls=el('div',undefined,'actions');if(u.id!==me.id&&u.role!=='superadmin'&&(me.role==='superadmin'||u.role==='user')){const moderate=(action,label)=>btn(label,async()=>{if(!confirm(label+' @'+u.username+'?'))return;try{await post('admin/users/'+u.id,{action});notice('Tindakan tersimpan di audit log');await openDashboard()}catch(e){report(e)}});controls.append(moderate(u.suspended?'activate':'suspend',u.suspended?'Aktifkan akun':'Nonaktifkan akun'));if(me.role==='superadmin'){controls.append(btn('Reset password',()=>{const [label,p]=field('Password baru (minimal 12 karakter)','',128);p.type='password';modal('Reset password @'+u.username,label,btn('Reset dan logout semua sesi',async()=>{if(!confirm('Reset password dan cabut semua sesi akun ini?'))return;try{await post('admin/users/'+u.id,{action:'reset_password',password:p.value});closeModal();notice('Password direset');await openDashboard()}catch(e){report(e)}}))}),moderate('revoke_sessions','Logout semua sesi'),btn('Edit nama',async()=>{const name=prompt('Nama akun',u.name);if(!name?.trim())return;try{await post('admin/users/'+u.id,{action:'edit_name',name:name.trim()});notice('Nama akun diperbarui');await openDashboard()}catch(e){report(e)}}))}if(me.role==='superadmin'&&!u.suspended)controls.append(moderate(u.role==='admin'?'revoke_admin':'grant_admin',u.role==='admin'?'Cabut Admin':'Jadikan Admin'))}row.append(details,controls);list.append(row)}if(!r.users.length)list.append(el('p','Tidak ada akun','dash-muted'));const next=$('admin-next');next.disabled=r.next===null;next.onclick=()=>{if(r.next!==null){accountCursor=r.next;loadAccounts(generation).catch(report)}}}
 async function loadAudit(generation){const r=await api('admin/audit');if(generation!==dashboardEpoch||!$('admin-audit-list'))return;const list=$('admin-audit-list');list.replaceChildren();for(const x of r.events){const row=el('div',undefined,'dash-row');row.append(el('b','@'+x.actor+' → @'+x.target),el('small',x.detail+' · '+new Date(x.created*1000).toLocaleString('id-ID')));list.append(row)}if(!r.events.length)list.append(el('p','Belum ada aktivitas moderasi','dash-muted'))}
+async function openMessengerView(){
+ if(!me)return;
+ dashboardEpoch++;
+ $('dashboard-panel').hidden=true;
+ $('focus-chat').hidden=true;
+ setFocus(false);
+ renderContacts();
+ renderGroups();
+ if(peer){
+  $('empty').hidden=true;
+  $('conversation').hidden=false;
+  $('group-conversation').hidden=true;
+ }else if(group){
+  $('empty').hidden=true;
+  $('conversation').hidden=true;
+  $('group-conversation').hidden=false;
+ }else{
+  $('empty').hidden=false;
+  $('conversation').hidden=true;
+  $('group-conversation').hidden=true;
+ }
+ $('messenger-mode').textContent='Mode Dashboard';
+ $('messenger-mode').setAttribute('aria-label','Buka dashboard '+(ROLE_LABEL[me.role]||'User'));
+}
 $('dashboard').onclick=()=>{accountCursor=0;openDashboard().catch(report)};
 $('dashboard-refresh').onclick=()=>openDashboard().catch(report);
+$('messenger-mode').onclick=()=>openMessengerView().catch(report);
 
 
 function paintAvatar(node,u){const initials=u.name.slice(0,2).toUpperCase();if(node.dataset.version===String(u.avatar_version||'')&&(node.textContent===initials||node.querySelector('img')))return;node.dataset.version=String(u.avatar_version||'');node.replaceChildren(el('span',initials));if(u.avatar_version){const image=el('img');image.alt='';image.src='/api/avatar/'+u.id+'?v='+u.avatar_version;image.onload=()=>{if(node.dataset.version===String(u.avatar_version))node.replaceChildren(image)}}}
