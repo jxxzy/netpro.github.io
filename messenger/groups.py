@@ -1,5 +1,5 @@
 """Private group conversations. Membership and local roles are independent of platform roles."""
-import hashlib,io,re,secrets
+import hashlib,io,json,re,secrets
 from flask import request,jsonify,g,send_file
 
 
