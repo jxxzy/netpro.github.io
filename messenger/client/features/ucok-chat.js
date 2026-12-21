@@ -21,7 +21,7 @@ function loadAiHistory(){
  }catch{aiHistory=[]}
 }
 function saveAiHistory(){try{const key=aiKey();if(key)localStorage.setItem(key,JSON.stringify(aiHistory.slice(-100)))}catch{}}
-function closeUcokChat(keepFocus=false){aiChatActive=false;if(typeof clearAiMedia==='function')clearAiMedia();const node=$('ai-conversation');if(node)node.hidden=true;if(!keepFocus&&typeof renderContacts==='function')renderContacts()}
+function closeUcokChat(keepFocus=false){aiChatActive=false;if(typeof clearAiRetry==='function')clearAiRetry();if(typeof clearAiMedia==='function')clearAiMedia();const node=$('ai-conversation');if(node)node.hidden=true;if(!keepFocus&&typeof renderContacts==='function')renderContacts()}
 function openUcokChat(topic=''){
  if(!me)return Promise.resolve();
  aiChatActive=true;
@@ -38,8 +38,10 @@ function openUcokChat(topic=''){
 function aiMediaKind(file){return file?.type?.startsWith('image/')?'image':file?.type?.startsWith('video/')?'video':file?.type?.startsWith('audio/')?'audio':null}
 function clearAiMedia(){
  if(aiMediaUrl){URL.revokeObjectURL(aiMediaUrl);aiMediaUrl=''}
- if(aiRecorder&&aiRecorder.state!=='inactive')aiRecorder.stop();
- aiRecordStream?.getTracks().forEach(track=>track.stop());aiRecorder=null;aiRecordStream=null;aiRecordParts=[];
+ const recorder=aiRecorder;aiRecorder=null;
+ if(recorder&&recorder.state!=='inactive'){recorder.onstop=null;recorder.stop()}
+ const stream=aiRecordStream;aiRecordStream=null;
+ stream?.getTracks().forEach(track=>track.stop());aiRecordParts=[];
  aiMediaFile=null;
  const input=$('ai-media');if(input)input.value='';
  const preview=$('ai-media-preview');if(preview){preview.replaceChildren();preview.hidden=true}
