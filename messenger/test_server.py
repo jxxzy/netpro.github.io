@@ -328,7 +328,7 @@ class MessengerTest(unittest.TestCase):
             self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"Apa TCP?"},headers=H).status_code,503)
         response=Mock();response.status_code=200;response.json.return_value={"choices":[{"message":{"content":"TCP merupakan protokol transport."}}]}
         with patch.dict(os.environ,{"NETPRO_NVIDIA_API_KEY":"test-only"}),patch("messenger.nvidia_ai.requests.post",return_value=response) as mocked:
-            self.assertIn("TCP",self.post(self.a,"ai/chat",{"prompt":"Apa TCP?","topic":"pertemuan-01","consent":True})["answer"])
+            self.assertIn("TCP",self.post(self.a,"ai/chat",{"prompt":"Apa TCP?","topic":"pertemuan-01"})["answer"])
             self.assertEqual(mocked.call_args.args[0],"https://integrate.api.nvidia.com/v1/chat/completions")
             self.assertEqual(len(mocked.call_args.kwargs["json"]["messages"]),2)
             self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"TCP"},headers=H).status_code,400)
