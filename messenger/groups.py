@@ -2,6 +2,42 @@
 import hashlib,io,re,secrets
 from flask import request,jsonify,g,send_file
 
+
+LOCATION_PREFIX="NP-LOCATION1:"
+def normalize_location(value):
+    if not isinstance(value,dict): raise ValueError("Lokasi tidak valid")
+    typ=value.get("type","point")
+    if typ not in ("point","live","live_update","live_stop"): raise ValueError("Jenis lokasi tidak valid")
+    live_id=value.get("live_id","")
+    if typ in ("live","live_update","live_stop") and (not isinstance(live_id,str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,80}",live_id)): raise ValueError("ID lokasi live tidak valid")
+    result={"type":typ}
+    if typ!="live_stop":
+        try: lat=float(value.get("lat"));lon=float(value.get("lon"))
+        except (TypeError,ValueError): raise ValueError("Koordinat lokasi tidak valid")
+        if not -90<=lat<=90 or not -180<=lon<=180: raise ValueError("Koordinat lokasi di luar batas")
+        result.update(lat=round(lat,7),lon=round(lon,7))
+        if value.get("accuracy") is not None:
+            try: accuracy=float(value.get("accuracy"))
+            except (TypeError,ValueError): raise ValueError("Akurasi lokasi tidak valid")
+            if accuracy<0 or accuracy>100000: raise ValueError("Akurasi lokasi tidak valid")
+            result["accuracy"]=round(accuracy,1)
+    if typ in ("live","live_update","live_stop"):
+        result["live_id"]=live_id
+        if value.get("expires_at") is not None:
+            try: expires=int(value.get("expires_at"))
+            except (TypeError,ValueError): raise ValueError("Masa berlaku lokasi tidak valid")
+            if expires<now() or expires>now()+86400: raise ValueError("Masa berlaku lokasi tidak valid")
+            result["expires_at"]=expires
+        if value.get("started_at") is not None:
+            try: result["started_at"]=int(value.get("started_at"))
+            except (TypeError,ValueError): raise ValueError("Waktu mulai lokasi tidak valid")
+    return result
+
+def decode_location(text):
+    if not isinstance(text,str) or not text.startswith(LOCATION_PREFIX): return None
+    try: return normalize_location(json.loads(text[len(LOCATION_PREFIX):]))
+    except (TypeError,ValueError,json.JSONDecodeError): return None
+
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS chat_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',owner INTEGER NOT NULL REFERENCES users(id),created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS group_members(gid INTEGER REFERENCES chat_groups(id),uid INTEGER REFERENCES users(id),role TEXT NOT NULL CHECK(role IN ('owner','admin','member')),joined_after INTEGER NOT NULL DEFAULT 0,last_read INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(gid,uid));
@@ -39,6 +75,8 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         x["text"]="" if row["deleted"] else row["text"]
         x["size"]=None if row["deleted"] else row["file_size"]
         if row["deleted"]:x.update(filename="",mime="",digest="")
+        if row["kind"]=="location" and not row["deleted"]:
+            x["location"]=decode_location(row["text"]);x["text"]=""
         x["reactions"]=[dict(r) for r in db().execute("SELECT r.uid user,r.emoji,u.name FROM group_reactions r JOIN users u ON u.id=r.uid WHERE r.mid=?",(row["id"],))]
         if row["kind"]=="contact" and not row["deleted"]:
             c=db().execute("SELECT id,name,username FROM users WHERE id=? AND suspended=0",(row["text"],)).fetchone()
@@ -57,7 +95,7 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
         items=[]
         for row in rows:
             x=dict(row)
-            latest=db().execute("""SELECT msg.created,CASE WHEN msg.deleted=1 THEN 'Pesan dihapus' WHEN msg.kind='file' THEN 'Lampiran: '||msg.filename WHEN msg.kind='contact' THEN 'Kontak dibagikan' ELSE substr(msg.text,1,120) END preview,u.name sender_name
+            latest=db().execute("""SELECT msg.created,CASE WHEN msg.deleted=1 THEN 'Pesan dihapus' WHEN msg.kind='file' THEN 'Lampiran: '||msg.filename WHEN msg.kind='contact' THEN 'Kontak dibagikan' WHEN msg.kind='location' THEN 'Lokasi dibagikan' ELSE substr(msg.text,1,120) END preview,u.name sender_name
                 FROM group_messages msg JOIN group_members gm ON gm.gid=msg.gid AND gm.uid=? JOIN users u ON u.id=msg.sender
                 WHERE msg.gid=? AND msg.id>gm.joined_after AND NOT EXISTS(SELECT 1 FROM group_hidden WHERE mid=msg.id AND uid=?) ORDER BY msg.id DESC LIMIT 1""",(g.uid,row["id"],g.uid)).fetchone()
             x.update(dict(latest) if latest else {"created":None,"preview":None,"sender_name":None});items.append(x)
@@ -168,6 +206,9 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
                 data=FTP.roundtrip(raw);size=len(data);digest=hashlib.sha256(data).hexdigest()
                 if DRIVE.configured:fid=DRIVE.put(data);DRIVE.get(fid,size,digest);data=None
             except Exception:return fail("Transfer FTP/Drive gagal",503)
+        elif x.get("location") is not None:
+            location=normalize_location(x.get("location"))
+            text=LOCATION_PREFIX+json.dumps(location,separators=(",",":"),ensure_ascii=False);kind="location"
         elif x.get("contact"):
             uid=integer(x["contact"])
             if not db().execute("SELECT 1 FROM users WHERE id=? AND suspended=0",(uid,)).fetchone():return fail("Kontak tidak tersedia")
