@@ -141,11 +141,11 @@ class MessengerTest(unittest.TestCase):
             upstream.return_value=response
             with patch.dict(os.environ,{"CLOUDFLARE_TURN_API_TOKEN":"replacement-token"}):
                 self.assertEqual(self.c.get("/api/ice").json["provider"],"cloudflare")
+                recovered=self.c.get("/health")
+                self.assertTrue(recovered.json["turn_configured"])
+                self.assertEqual(recovered.json["turn_status"],"configured")
+                self.assertNotIn("turn:credential_generation_failed",recovered.json["blockers"])
             self.assertEqual(upstream.call_count,2)
-            recovered=self.c.get("/health")
-            self.assertTrue(recovered.json["turn_configured"])
-            self.assertEqual(recovered.json["turn_status"],"configured")
-            self.assertNotIn("turn:credential_generation_failed",recovered.json["blockers"])
         _turn_cache.clear()
         # Concurrent rate limiter stress: exactly eight grants under contention.
         from concurrent.futures import ThreadPoolExecutor
