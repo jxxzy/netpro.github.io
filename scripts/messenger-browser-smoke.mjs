@@ -14,7 +14,7 @@ const server=spawn('python',['-m','messenger.server'],{
     NETPRO_DRIVE_CLIENT_SECRET:'',NETPRO_DRIVE_REFRESH_TOKEN:''},
   stdio:['ignore','ignore','pipe']
 });
-let browser;
+let browser,context,secondContext;
 try{
   let ready=false,last='';
   for(let i=0;i<60;i++){
@@ -28,9 +28,9 @@ try{
   assert.equal(ready,true,`Messenger server did not start: ${last}`);
 
   browser=await chromium.launch({headless:true});
-  const context=await browser.newContext({viewport:{width:390,height:844}});
+  context=await browser.newContext({viewport:{width:390,height:844}});
   const page=await context.newPage();
-  const secondContext=await browser.newContext({viewport:{width:390,height:844}});
+  secondContext=await browser.newContext({viewport:{width:390,height:844}});
   const secondPage=await secondContext.newPage();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
