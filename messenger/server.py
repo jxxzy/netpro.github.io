@@ -497,8 +497,8 @@ _turn_cache_lock=threading.Lock()
 def ice():
     from urllib.request import Request, urlopen
     servers=[{"urls":"stun:stun.l.google.com:19302"}]
-    key=os.environ.get("CLOUDFLARE_TURN_KEY_ID","")
-    token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","")
+    key=os.environ.get("CLOUDFLARE_TURN_KEY_ID","").strip()
+    token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","").strip()
     provider="stun"
     turn_error="not_configured"
     turn_detail=None
@@ -552,6 +552,7 @@ def ice():
             servers=relay
             provider="cloudflare"
             turn_error=None
+            app.logger.info("Cloudflare TURN credentials generated successfully")
             with _turn_cache_lock:
                 if len(_turn_cache)>=512: _turn_cache.pop(next(iter(_turn_cache)),None)
                 _turn_cache[cache_key]=(time.monotonic()+2700,servers)
