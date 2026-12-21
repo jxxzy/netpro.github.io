@@ -160,7 +160,7 @@ function recoveryIceServers(servers,attempt){
  const reliable=servers.map(s=>({...s,urls:(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>typeof u==='string'&&(u.startsWith('turns:')||(/^turn:/.test(u)&&/transport=tcp/i.test(u))))})).filter(s=>s.urls.length);
  return reliable.length?reliable:servers;
 }
-window.addEventListener('online',()=>{if(pc&&call){iceDisconnectedAt=Date.now()-5000;iceConnectAt=Date.now()-18000;recoverPrivateICE().catch(report)}});
+window.addEventListener('online',()=>{if(pc&&call){iceDisconnectedAt=Date.now()-5000;iceConnectAt=Date.now()-18000;recoverPrivateICE().catch(report)}if(meshCall){for(const e of meshPeers.values())if(e.pc.connectionState!=='connected')e.started=Date.now()-20000;recoverMesh().catch(report)}});
 async function recoverPrivateICE(){
  if(!pc||!call||call.state!=='accepted'||call.caller!==me?.id)return;
  const active=pc,cid=call.id,t=Date.now();
@@ -356,7 +356,7 @@ async function probeTurnTransfer(server,url){
    await a.setRemoteDescription(b.localDescription);
    return await echo;
   };
-  return await Promise.race([work(),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,timeout:true}),25000)})]);
+  return await Promise.race([work(),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,timeout:true}),40000)})]);
  }catch(e){return {ok:false,error:e.name}}
  finally{clearTimeout(timer);a.close();b.close()}
 }
@@ -370,7 +370,7 @@ async function runTurnDiagnostics(progress=()=>{}){
   }
  }
  const results=await Promise.all(targets.slice(0,12).map(async ({server,url})=>({protocol:url.startsWith('turns:')?'TLS':url.includes('transport=tcp')?'TCP':'UDP',endpoint:url,...await probeTurnAllocation(server,url)})));
- for(let i=0;i<results.length;i++){if(results[i].ok){results[i].transfer=await probeTurnTransfer(targets[i].server,targets[i].url)}progress(i+1,results.length)}
+ for(let i=0;i<results.length;i++){if(results[i].ok){results[i].transfer=await probeTurnTransfer(targets[i].server,targets[i].url);if(!results[i].transfer.ok&&results[i].protocol==='UDP'){results[i].transfer=await probeTurnTransfer(targets[i].server,targets[i].url);results[i].transfer.retried=true}}progress(i+1,results.length)}
  return {provider:cfg.provider,results};
 }
 api('me').then(async x=>{
