@@ -34,7 +34,11 @@ def storage_quota_bytes():
     return megabytes*1024*1024
 QUOTA=storage_quota_bytes()
 app=Flask(__name__,static_folder=None)
-app.config["MAX_CONTENT_LENGTH"]=MAX+1024*1024
+# AI media is sent as a base64 data URL, which adds roughly 33% overhead to
+# the raw file. Keep the normal attachment limit at 10 MiB while allowing an
+# 8 MiB AI image/audio/video request to reach the endpoint instead of being
+# rejected by Flask before validation.
+app.config["MAX_CONTENT_LENGTH"]=16*1024*1024
 app.config["JSON_SORT_KEYS"]=False
 SECURE=os.environ.get("COOKIE_SECURE","1")!="0"
 SCHEMA="""

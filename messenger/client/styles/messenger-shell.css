@@ -193,6 +193,8 @@ footer{color:var(--muted)}
 .ai-compose-tools{display:flex;align-items:center;gap:8px;min-height:30px}
 .ai-compose-tools button{font-size:12px;padding:6px 9px;background:#f7f2ff;border-color:#dfd0ff;color:#6c45aa}
 #ai-consent-note{font-size:12px;color:#b05b35}
+.ai-consent{display:flex;align-items:flex-start;gap:7px;margin:3px 0 9px;color:var(--muted);font-size:12px;line-height:1.35}
+.ai-consent input{width:auto;margin:2px 0 0;flex:none}
 @media(max-width:730px){
  #ai-conversation{min-height:calc(100dvh - 58px)}
  .ai-chat-header{padding-left:96px}

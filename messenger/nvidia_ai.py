@@ -42,7 +42,22 @@ def model():return os.environ.get("NETPRO_NVIDIA_MODEL",DEFAULT)
 def public_probe():
     return {key:value for key,value in PROBE.items() if key!="model"}
 def status():
-    return {"configured":configured(),"provider":"NVIDIA","name":"Ucok AI","probe":public_probe(),"daily_limit":20}
+    probe_state=PROBE.get("state")
+    return {
+        "configured":configured(),
+        "provider":"NVIDIA",
+        "name":"Ucok AI",
+        "probe":public_probe(),
+        "ready":configured() and probe_state=="pass",
+        "daily_limit":20,
+        "media":{
+            "enabled":configured(),
+            "max_bytes":MEDIA_MAX_BYTES,
+            "types":sorted({kind for kind,mime in (("image",x) for x in MEDIA_MIMES if x.startswith("image/"))})
+                +sorted({kind for kind,mime in (("audio",x) for x in MEDIA_MIMES if x.startswith("audio/"))})
+                +sorted({kind for kind,mime in (("video",x) for x in MEDIA_MIMES if x.startswith("video/"))}),
+        },
+    }
 def context(topic):
     if not isinstance(topic,str) or not TOPIC.fullmatch(topic):raise ValueError("Topik tidak valid")
     root=Path(os.environ.get("NETPRO_LESSONS_DIR",str(ROOT/"content/lessons")))
@@ -84,22 +99,23 @@ def parse_media(raw):
     if not decoded or len(decoded)>MEDIA_MAX_BYTES:raise ValueError("Media Ucok maksimal 8 MiB")
     encoded=base64.b64encode(decoded).decode("ascii")
     return {"kind":kind,"mime":mime.lower(),"url":"data:"+mime.lower()+";base64,"+encoded}
-def complete(messages,max_tokens=1600,selected=None):
-    res=requests.post(URL,headers={"Authorization":"Bearer "+os.environ["NETPRO_NVIDIA_API_KEY"].strip(),"Content-Type":"application/json"},json={"model":selected or model(),"messages":messages,"temperature":0.2,"max_tokens":max_tokens,"stream":False},timeout=(5,35),allow_redirects=False)
+def complete(messages,max_tokens=1600,selected=None,media=False):
+    timeout=(5,120 if media else 35)
+    res=requests.post(URL,headers={"Authorization":"Bearer "+os.environ["NETPRO_NVIDIA_API_KEY"].strip(),"Content-Type":"application/json"},json={"model":selected or model(),"messages":messages,"temperature":0.2,"max_tokens":max_tokens,"stream":False},timeout=timeout,allow_redirects=False)
     try:
         if res.status_code!=200:return None,res.status_code
         answer=res.json()["choices"][0]["message"]["content"]
         if not isinstance(answer,str) or not answer.strip():return None,502
         return answer[:20000],200
     finally:res.close()
-def complete_multi(messages,max_tokens=1600,selected=None,candidates=None):
+def complete_multi(messages,max_tokens=1600,selected=None,candidates=None,media=False):
     candidates=[selected] if selected else list(candidates or models())[:4]
     if not selected and PROBE.get("model") in candidates:
         candidates.remove(PROBE["model"]);candidates.insert(0,PROBE["model"])
     code=None
     for candidate in candidates:
         try:
-            answer,code=complete(messages,max_tokens,candidate)
+            answer,code=complete(messages,max_tokens,candidate,media=media)
             if code==200 and answer:return answer,code,candidate
             print("NETPRO NVIDIA model "+candidate+" HTTP "+str(code),flush=True)
             if code in (401,403,429):break
@@ -164,7 +180,7 @@ def install(app,auth,body,fail,rate,conn,now):
             else:
                 messages=[{"role":"system","content":system},{"role":"user","content":prompt_text}]
                 candidates=None
-            answer,code,used=complete_multi(messages,selected=selected,candidates=candidates)
+            answer,code,used=complete_multi(messages,selected=selected,candidates=candidates,media=bool(media))
             if code!=200:return fail("NVIDIA API tidak tersedia (HTTP "+str(code if code is not None else "network/timeout")+")",429 if code==429 else 502)
             PROBE.update(state="pass",checked_at=now(),http=200,model=used)
             return jsonify(answer=answer,assistant="Ucok AI",provider="NVIDIA",topic=topic,sources=sources,media=media["kind"] if media else None)

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import hashlib
 import io
+import base64
 from pathlib import Path
 STORE=tempfile.TemporaryDirectory()
 os.environ["DATA_DIR"]=STORE.name
@@ -332,6 +333,14 @@ class MessengerTest(unittest.TestCase):
             self.assertEqual(len(mocked.call_args.kwargs["json"]["messages"]),2)
             self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"TCP"},headers=H).status_code,400)
             self.assertTrue(self.post(self.a,"ai/chat",{"prompt":"TCP socket","consent":True})["sources"])
+            self.assertTrue(self.a.get("/api/ai/status").json["ready"])
+            for kind,mime,raw,part_type in (("image","image/png",b"\x89PNG\r\n\x1a\nimage","image_url"),("audio","audio/wav",b"RIFFaudio","audio_url"),("video","video/mp4",b"\x00\x00\x00\x18ftypmp42video","video_url")):
+                encoded=base64.b64encode(raw).decode("ascii")
+                result=self.post(self.a,"ai/chat",{"prompt":"Jelaskan media ini","consent":True,"media":{"kind":kind,"mime":mime,"data":"data:"+mime+";base64,"+encoded}})
+                self.assertEqual(result["media"],kind)
+                parts=mocked.call_args.kwargs["json"]["messages"][1]["content"]
+                self.assertEqual(parts[1]["type"],part_type)
+                self.assertTrue(parts[1][part_type]["url"].startswith("data:"+mime+";base64,"))
             from messenger.nvidia_ai import probe,PROBE
             probe();self.assertEqual(PROBE["state"],"pass")
             self.assertNotIn("Halo Bima",str(mocked.call_args.kwargs["json"]))

@@ -89,7 +89,8 @@ try{
   await page.locator('#ai-conversation').waitFor({state:'visible',timeout:5000});
   assert.equal(await page.locator('#ai-conversation h2').innerText(),'Ucok AI');
   assert.equal(await page.locator('#ai-text').isVisible(),true);
-  assert.equal(await page.locator('#ai-consent').count(),0);
+  assert.equal(await page.locator('#ai-consent').count(),1);
+  assert.equal(await page.locator('#ai-consent').isChecked(),false);
   assert.equal(await page.locator('#notice').innerText(),'');
   await page.locator('#mobile-chat').click();
   await page.locator('#private-list').waitFor({state:'visible'});
