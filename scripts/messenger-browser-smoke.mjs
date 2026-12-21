@@ -14,7 +14,7 @@ const server=spawn('python',['-m','messenger.server'],{
     NETPRO_DRIVE_CLIENT_SECRET:'',NETPRO_DRIVE_REFRESH_TOKEN:''},
   stdio:['ignore','ignore','pipe']
 });
-let browser;
+let browser,context,secondContext;
 try{
   let ready=false,last='';
   for(let i=0;i<60;i++){
@@ -28,12 +28,16 @@ try{
   assert.equal(ready,true,`Messenger server did not start: ${last}`);
 
   browser=await chromium.launch({headless:true});
-  const context=await browser.newContext({viewport:{width:390,height:844}});
+  context=await browser.newContext({viewport:{width:390,height:844}});
   const page=await context.newPage();
+  secondContext=await browser.newContext({viewport:{width:390,height:844}});
+  const secondPage=await secondContext.newPage();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
+  secondPage.on('pageerror',error=>errors.push(error.message));
 
   const username='qa'+Date.now().toString(36).slice(-10);
+  const peerUsername='peer'+Date.now().toString(36).slice(-9);
   const password='qa-mobile-password-123';
   await page.goto(base);
   await page.getByRole('button',{name:'Buat akun baru',exact:true}).click();
@@ -60,7 +64,23 @@ try{
   };
 
   await page.locator('#mobile-chat').click();
-  await page.locator('#empty').waitFor({state:'visible'});
+  await page.locator('#private-list').waitFor({state:'visible'});
+  await secondPage.goto(base);
+  await secondPage.getByRole('button',{name:'Buat akun baru',exact:true}).click();
+  await secondPage.getByLabel('Username',{exact:true}).fill(peerUsername);
+  await secondPage.getByLabel('Nama',{exact:true}).fill('Peer QA');
+  await secondPage.getByLabel('Password',{exact:true}).fill(password);
+  await secondPage.getByRole('button',{name:'Daftar',exact:true}).click();
+  await secondPage.locator('#workspace').waitFor({state:'visible',timeout:10000});
+  await page.locator('#search').fill('@'+peerUsername);
+  await page.locator('#search-form button').click();
+  await page.locator('#results .contact').waitFor({state:'visible',timeout:5000});
+  await page.locator('#results .contact').click();
+  await page.locator('#conversation').waitFor({state:'visible',timeout:8000});
+  assert.equal(await page.locator('#workspace').evaluate(node=>node.classList.contains('focus-chat')),true);
+  await page.locator('#focus-chat').click();
+  assert.equal(await page.locator('#workspace').evaluate(node=>node.classList.contains('focus-chat')),false);
+
   await checkModal('#mobile-updates','Updates · 24 jam');
   await checkModal('#mobile-calls','Riwayat panggilan');
   await checkModal('#mobile-lms','NetPro LMS');
@@ -70,7 +90,7 @@ try{
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
   assert.equal(await page.locator('#dashboard-title').innerText(),'Dashboard User');
   await page.locator('#mobile-chat').click();
-  await page.locator('#empty').waitFor({state:'visible'});
+  await page.locator('#private-list').waitFor({state:'visible'});
   await page.locator('#mobile-dashboard').click();
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
 
@@ -86,6 +106,8 @@ try{
   assert.deepEqual(errors,[]);
   console.log('PASS Messenger mobile bottom navigation, role dashboard toggle, session reload and console errors');
 }finally{
+  await secondContext?.close();
+  await context?.close();
   await browser?.close();
   server.kill('SIGTERM');
   await new Promise(resolve=>setTimeout(resolve,200));
