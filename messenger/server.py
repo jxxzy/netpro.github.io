@@ -12,7 +12,7 @@ from .push_service import Push
 from .backup import install as install_backup
 from .group_calls import install as install_group_calls, expire as expire_group_calls
 from functools import wraps
-from flask import Flask, request, jsonify, g, send_file, abort, make_response
+from flask import Flask, request, jsonify, g, send_file, send_from_directory, abort, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
 from pyftpdlib.authorizers import DummyAuthorizer
 from pyftpdlib.handlers import FTPHandler
@@ -166,9 +166,13 @@ def login_response(i):
 @app.get("/")
 def home(): return send_file(ROOT/"index.html")
 @app.get("/app.js")
-def js(): return send_file(ROOT/"app.js",mimetype="text/javascript")
+def js(): return send_file(ROOT/"legacy"/"app.js",mimetype="text/javascript")
 @app.get("/style.css")
-def css(): return send_file(ROOT/"style.css",mimetype="text/css")
+def css(): return send_file(ROOT/"client"/"styles"/"messenger.css",mimetype="text/css")
+@app.get("/client/<path:name>")
+def client_asset(name):
+    """Serve the modular Messenger client without exposing server-side files."""
+    return send_from_directory(ROOT/"client", name, conditional=True)
 def service_status():
     drive=DRIVE.status()
     tcp=bool(TCP.stats()["online"])
