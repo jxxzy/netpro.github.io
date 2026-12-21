@@ -1,5 +1,5 @@
 """NetPro Messenger: authenticated HTTP, SQLite, real loopback FTP and WebRTC signalling."""
-import base64, ftplib, hashlib, io, json, os, re, secrets, sqlite3, threading, time, tempfile
+import base64, ftplib, hashlib, io, json, math, os, re, secrets, sqlite3, threading, time, tempfile
 from pathlib import Path
 from collections import defaultdict, deque
 from .transport import TCPChat
@@ -310,7 +310,7 @@ def contacts():
     uid=g.uid
     rows=db().execute("""SELECT u.*,EXISTS(SELECT 1 FROM contacts c WHERE c.owner=? AND c.peer=u.id) saved,
       (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=? AND m.deleted=0 AND m.id>COALESCE((SELECT last_id FROM reads WHERE user=? AND peer=u.id),0) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=m.id)) unread,
-      m.created latest_at,CASE WHEN m.deleted=1 THEN 'Pesan dihapus' WHEN m.once=1 THEN 'Pesan sekali lihat' WHEN m.kind='file' THEN 'Lampiran: '||m.filename WHEN m.kind='contact' THEN 'Kontak dibagikan' WHEN m.text LIKE 'NP-E2EE1:%' THEN 'Pesan terenkripsi' ELSE substr(m.text,1,120) END preview
+      m.created latest_at,CASE WHEN m.deleted=1 THEN 'Pesan dihapus' WHEN m.once=1 THEN 'Pesan sekali lihat' WHEN m.kind='file' THEN 'Lampiran: '||m.filename WHEN m.kind='contact' THEN 'Kontak dibagikan' WHEN m.kind='location' THEN 'Lokasi dibagikan' WHEN m.text LIKE 'NP-E2EE1:%' THEN 'Pesan terenkripsi' ELSE substr(m.text,1,120) END preview
       FROM users u LEFT JOIN messages m ON m.id=(SELECT MAX(x.id) FROM messages x WHERE ((x.sender=u.id AND x.recipient=?) OR (x.sender=? AND x.recipient=u.id)) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=x.id))
       WHERE u.id!=? AND (u.id IN(SELECT peer FROM contacts WHERE owner=?) OR m.id IS NOT NULL)
       ORDER BY COALESCE(m.created,0) DESC,COALESCE(m.id,0) DESC,u.name LIMIT 150""",(uid,uid,uid,uid,uid,uid,uid,uid,uid)).fetchall()
@@ -330,10 +330,51 @@ def get_message(mid):
     return row
 def visible(row):
     return not db().execute("SELECT 1 FROM hidden WHERE user=? AND message=?",(g.uid,row["id"])).fetchone()
+
+LOCATION_PREFIX="NP-LOCATION1:"
+def normalize_location(value):
+    if not isinstance(value,dict): raise ValueError("Lokasi tidak valid")
+    typ=value.get("type","point")
+    if typ not in ("point","live","live_update","live_stop"): raise ValueError("Jenis lokasi tidak valid")
+    live_id=value.get("live_id","")
+    if typ in ("live","live_update","live_stop") and (not isinstance(live_id,str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,80}",live_id)):
+        raise ValueError("ID lokasi live tidak valid")
+    result={"type":typ}
+    if typ!="live_stop":
+        try: lat=float(value.get("lat"));lon=float(value.get("lon"))
+        except (TypeError,ValueError): raise ValueError("Koordinat lokasi tidak valid")
+        if not math.isfinite(lat) or not math.isfinite(lon) or not -90<=lat<=90 or not -180<=lon<=180: raise ValueError("Koordinat lokasi di luar batas")
+        result.update(lat=round(lat,7),lon=round(lon,7))
+        if value.get("accuracy") is not None:
+            try: accuracy=float(value.get("accuracy"))
+            except (TypeError,ValueError): raise ValueError("Akurasi lokasi tidak valid")
+            if not math.isfinite(accuracy) or accuracy<0 or accuracy>100000: raise ValueError("Akurasi lokasi tidak valid")
+            result["accuracy"]=round(accuracy,1)
+    if typ in ("live","live_update","live_stop"):
+        result["live_id"]=live_id
+        if value.get("expires_at") is not None:
+            try: expires=int(value.get("expires_at"))
+            except (TypeError,ValueError): raise ValueError("Masa berlaku lokasi tidak valid")
+            if expires<now() or expires>now()+86400: raise ValueError("Masa berlaku lokasi tidak valid")
+            result["expires_at"]=expires
+        if value.get("started_at") is not None:
+            try: started=int(value.get("started_at"))
+            except (TypeError,ValueError): raise ValueError("Waktu mulai lokasi tidak valid")
+            if started<now()-86400 or started>now()+60: raise ValueError("Waktu mulai lokasi tidak valid")
+            result["started_at"]=started
+    return result
+
+def decode_location(text):
+    if not isinstance(text,str) or not text.startswith(LOCATION_PREFIX): return None
+    try: return normalize_location(json.loads(text[len(LOCATION_PREFIX):]))
+    except (TypeError,ValueError,json.JSONDecodeError): return None
+
 def present(row):
     d={k:row[k] for k in ("id","sender","recipient","kind","filename","mime","digest","reply","once","opened","deleted","created")}
     d["text"]=row["text"] if not row["deleted"] and not row["once"] else ""
     if row["deleted"] or row["once"]: d.update(filename="",mime="",digest="")
+    if row["kind"]=="location" and not row["deleted"] and not row["once"]:
+        d["location"]=decode_location(row["text"]);d["text"]=""
     d["reactions"]=[dict(x) for x in db().execute("SELECT r.user,r.emoji,u.name FROM reactions r JOIN users u ON u.id=r.user WHERE r.message=?",(row["id"],))]
     if row["kind"]=="contact" and not row["deleted"] and not row["once"]:
         contact=db().execute("SELECT id,username,name FROM users WHERE id=? AND suspended=0",(row["text"],)).fetchone()
@@ -453,6 +494,10 @@ def send():
         try: data=FTP.roundtrip(raw)
         except Exception: return fail("Transfer FTP gagal",502)
         digest=hashlib.sha256(data).hexdigest()
+    elif x.get("location") is not None:
+        if once: raise ValueError("Lokasi tidak dapat dikirim sebagai sekali lihat")
+        location=normalize_location(x.get("location"))
+        text=LOCATION_PREFIX+json.dumps(location,separators=(",",":"),ensure_ascii=False);kind="location"
     elif x.get("contact"):
         contact_id=integer(x["contact"]);user(contact_id)
         text=str(contact_id);kind="contact"
@@ -976,6 +1021,72 @@ def admin_audit():
         rows=db().execute(sql+" WHERE a.actor=? ORDER BY a.id DESC LIMIT 50",(g.uid,)).fetchall()
     else: rows=db().execute(sql+" ORDER BY a.id DESC LIMIT 50").fetchall()
     return jsonify(events=[dict(x) for x in rows])
+
+
+
+def admin_message_payload(row):
+    """Read-only investigation projection: never returns ciphertext, file bytes or download URLs."""
+    d={"id":row["id"],"sender":row["sender"],"kind":row["kind"],"filename":row["filename"],"mime":row["mime"],"size":row["file_size"],"created":row["created"]}
+    if "recipient" in row.keys(): d["recipient"]=row["recipient"]
+    if "sender_name" in row.keys(): d.update(sender_name=row["sender_name"],sender_username=row["username"])
+    if row["deleted"]:
+        d.update(text="",redacted=True,reason="deleted",filename="",mime="",size=None)
+    elif row.get("once",0):
+        d.update(text="",redacted=True,reason="view_once",filename="",mime="",size=None)
+    elif row["kind"]=="file":
+        d.update(text="",attachment_metadata=True,attachment_available=False)
+    elif row["text"].startswith("NP-E2EE1:"):
+        d.update(text="",encrypted=True,redacted=True,reason="e2ee")
+    elif row["kind"]=="location":
+        d.update(text="",location=decode_location(row["text"]))
+    elif row["kind"]=="contact":
+        d.update(text="Kontak dibagikan")
+    else:
+        d["text"]=row["text"]
+    return d
+
+@app.get("/api/admin/conversations")
+@auth
+def admin_conversations():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    if not rate("admin-conversations:"+str(g.uid),30,60): return fail("Batas investigasi tercapai",429)
+    q=txt(request.args.get("q",""),60).lower()
+    rows=db().execute("""WITH pairs AS (
+        SELECT CASE WHEN sender<recipient THEN sender ELSE recipient END a,
+               CASE WHEN sender<recipient THEN recipient ELSE sender END b,
+               COUNT(*) message_count,MAX(created) latest
+        FROM messages WHERE sender!=recipient GROUP BY a,b
+    ) SELECT p.*,a.username a_username,a.name a_name,b.username b_username,b.name b_name
+      FROM pairs p JOIN users a ON a.id=p.a JOIN users b ON b.id=p.b
+      WHERE (?='' OR instr(lower(a.username),?)>0 OR instr(lower(a.name),?)>0 OR instr(lower(b.username),?)>0 OR instr(lower(b.name),?)>0)
+      ORDER BY p.latest DESC LIMIT 100""",(q,q,q,q,q)).fetchall()
+    return jsonify(conversations=[dict(x) for x in rows])
+
+@app.get("/api/admin/conversations/<int:left>/<int:right>")
+@auth
+def admin_conversation_messages(left,right):
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    if left==right: return fail("Percakapan tidak valid",400)
+    if not rate("admin-conversation-open:"+str(g.uid),20,60): return fail("Batas pembukaan investigasi tercapai",429)
+    a,b=sorted((left,right));first=user(a);second=user(b)
+    audit(g.uid,b if a==g.uid else a,"conversation_read","Membuka percakapan read-only @"+first["username"]+" dengan @"+second["username"])
+    db().commit()
+    rows=db().execute("""SELECT id,sender,recipient,text,kind,filename,mime,file_size,once,deleted,created
+        FROM messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=? ) ORDER BY id DESC LIMIT 200""",(a,b,b,a)).fetchall()
+    return jsonify(read_only=True,participants=[public(first),public(second)],messages=[admin_message_payload(x) for x in reversed(rows)])
+
+@app.get("/api/admin/groups/<int:gid>/messages")
+@auth
+def admin_group_messages_read_only(gid):
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    if not rate("admin-group-conversation-open:"+str(g.uid),20,60): return fail("Batas pembukaan investigasi tercapai",429)
+    group=db().execute("SELECT * FROM chat_groups WHERE id=?",(gid,)).fetchone()
+    if not group: return fail("Grup tidak ditemukan",404)
+    audit(g.uid,group["owner"],"group_conversation_read","Membuka chat grup #"+str(gid)+" read-only")
+    db().commit()
+    rows=db().execute("""SELECT gm.id,gm.sender,gm.text,gm.kind,gm.filename,gm.mime,gm.file_size,0 once,gm.deleted,gm.created,u.name sender_name,u.username
+        FROM group_messages gm JOIN users u ON u.id=gm.sender WHERE gm.gid=? ORDER BY gm.id DESC LIMIT 200""",(gid,)).fetchall()
+    return jsonify(read_only=True,group=dict(group),messages=[admin_message_payload(x) for x in reversed(rows)])
 
 def provision_accounts():
     """Create deployment-specified accounts once, atomically. Never overwrite existing users or regrant roles."""
