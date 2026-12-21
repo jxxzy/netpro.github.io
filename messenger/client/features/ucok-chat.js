@@ -1,8 +1,24 @@
 let aiChatActive=false;
 let aiHistory=[];
 let aiRetryPrompt='';
+let aiBusy=false;
 function aiKey(){return me?.id?'netpro:ucok-chat:'+me.id:null}
-function loadAiHistory(){try{const raw=aiKey()&&localStorage.getItem(aiKey());aiHistory=raw?JSON.parse(raw):[];if(!Array.isArray(aiHistory))aiHistory=[]}catch{aiHistory=[]}}
+function normalizeAiHistory(list){
+ const result=[];let previousUser='';
+ for(const item of Array.isArray(list)?list:[]){
+  if(!item||!['user','assistant'].includes(item.role))continue;
+  const text=String(item.text??'');if(!text)continue;
+  if(item.role==='user'&&text===previousUser)continue;
+  result.push({...item,text});previousUser=item.role==='user'?text:'';
+ }
+ return result.slice(-100);
+}
+function loadAiHistory(){
+ try{
+  const raw=aiKey()&&localStorage.getItem(aiKey());aiHistory=normalizeAiHistory(raw?JSON.parse(raw):[]);
+  saveAiHistory();
+ }catch{aiHistory=[]}
+}
 function saveAiHistory(){try{const key=aiKey();if(key)localStorage.setItem(key,JSON.stringify(aiHistory.slice(-100)))}catch{}}
 function closeUcokChat(keepFocus=false){aiChatActive=false;const node=$('ai-conversation');if(node)node.hidden=true;if(!keepFocus&&typeof renderContacts==='function')renderContacts()}
 function openUcokChat(topic=''){
@@ -89,11 +105,13 @@ function showAiRetry(message,prompt){
  retry.id='ai-retry';retry.className='ai-retry';retry.setAttribute('aria-label','Coba kirim ulang pesan ke Ucok AI');note.after(retry);
 }
 $('ai-send-form').onsubmit=async e=>{
- e.preventDefault();const text=$('ai-text').value.trim();if(!text)return;
- clearAiRetry();
+ e.preventDefault();const text=$('ai-text').value.trim();if(!text||aiBusy)return;
+ const last=aiHistory[aiHistory.length-1];
+ if(last?.role==='user'&&last.text===text&&Date.now()-(last.created||0)<5000){notice('Pesan yang sama baru saja dikirim.');return}
+ clearAiRetry();aiBusy=true;
  const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
  const send=$('ai-send');send.disabled=true;$('ai-status').textContent='Sedang mengetik…';
  try{const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true});aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages()}
  catch(e){showAiRetry(friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.'),text)}
- finally{send.disabled=false;$('ai-status').textContent='Online · siap membantu'}
+ finally{aiBusy=false;send.disabled=false;$('ai-status').textContent='Online · siap membantu'}
 };
