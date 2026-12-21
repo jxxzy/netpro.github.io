@@ -17,7 +17,7 @@
       if (!button.type) button.type = button.closest('form') ? 'submit' : 'button';
       if (!button.getAttribute('aria-label') && !button.textContent.trim()) button.setAttribute('aria-label','Tindakan');
       if (button.getAttribute('aria-label') && !button.title) button.title = button.getAttribute('aria-label');
-      if (!button.disabled) button.dataset.ready = 'true';
+      if (!button.disabled) button.dataset.ready = 'true';if(button.closest('nav')&&!button.getAttribute('aria-current'))button.setAttribute('aria-current',button.classList.contains('active')?'page':'false');
     });
     root.querySelectorAll?.('input,textarea,select').forEach(field => {
       if (field.id === 'search' || field.id === 'inbox-filter' || field.id === 'ai-text' || field.id === 'group-text' || field.id === 'text') field.autocomplete = 'off';
@@ -54,6 +54,7 @@
       if (modal?.open) { if (typeof window.closeModal==='function') window.closeModal(); else modal.close(); }
     }
   });
+  document.addEventListener('invalid', event => {const field=event.target;if(field?.setAttribute){field.setAttribute('aria-invalid','true');field.addEventListener('input',()=>field.removeAttribute('aria-invalid'),{once:true})}},true);
   document.addEventListener('click', event => {
     const button=event.target.closest?.('button');
     if (button && !button.disabled && button.dataset.busyLabel) {
