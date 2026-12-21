@@ -1,7 +1,64 @@
 function paintAvatar(node,u){const initials=u.name.slice(0,2).toUpperCase();if(node.dataset.version===String(u.avatar_version||'')&&(node.textContent===initials||node.querySelector('img')))return;node.dataset.version=String(u.avatar_version||'');node.replaceChildren(el('span',initials));if(u.avatar_version){const image=el('img');image.alt='';image.src='/api/avatar/'+u.id+'?v='+u.avatar_version;image.onload=()=>{if(node.dataset.version===String(u.avatar_version))node.replaceChildren(image)}}}
 const editProfile=$('profile').onclick;
 $('profile').onclick=()=>{editProfile();const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp,image/gif';file.setAttribute('aria-label','Foto profil');$('modal-body').append(el('h3','Foto profil'),file,btn('Unggah foto',async()=>{if(!file.files[0])return notice('Pilih foto');try{const form=new FormData();form.set('file',file.files[0]);await api('avatar',{method:'POST',body:form});showWorkspace((await api('me')).user);closeModal();notice('Foto profil tersimpan')}catch(e){report(e)}}),btn('Hapus foto',async()=>{try{await post('avatar',{remove:true});showWorkspace((await api('me')).user);closeModal()}catch(e){report(e)}}))};
-async function openStories(){const r=await api('stories');const [label,caption]=field('Tulis status','',500),file=el('input');file.type='file';file.accept='image/*,video/*';file.setAttribute('aria-label','Media status');const create=btn('Publikasikan update',async()=>{try{if(file.files[0]){const form=new FormData();form.set('caption',caption.value);form.set('file',file.files[0]);await api('stories',{method:'POST',body:form})}else await post('stories',{caption:caption.value});await openStories();notice('Status diterbitkan')}catch(e){report(e)}});const list=el('div',undefined,'story-list');for(const item of r.stories){const row=el('div',undefined,'dash-row');row.append(el('b',item.name+' · @'+item.username),el('small',new Date(item.created*1000).toLocaleString('id-ID')+(item.viewed?' · Dilihat':'')),btn(item.caption||'Lihat media',async()=>{try{await post('stories/'+item.id+'/view',{});const content=el('div');content.append(el('p',item.caption));if(item.mime)media(content,{mime:item.mime,filename:'Status'},'/api/stories/'+item.id+'/media');modal('Update @'+item.username,content,btn('Kembali ke updates',()=>openStories().catch(report)))}catch(e){report(e)}}));if(item.owner===me.id){row.append(btn('Penonton ('+item.views+')',async()=>{try{const x=await api('stories/'+item.id+'/viewers');modal('Penonton status',...x.viewers.map(v=>el('p',v.name+' (@'+v.username+')')),btn('Kembali',()=>openStories().catch(report)))}catch(e){report(e)}}),btn('Hapus status',async()=>{if(!confirm('Hapus update ini?'))return;try{await post('stories/'+item.id+'/delete',{});await openStories()}catch(e){report(e)}}))}list.append(row)}if(!r.stories.length)list.append(el('p','Belum ada update. Status berlaku 24 jam dan dibagikan ke kontak yang saling menyimpan.'));modal('Updates · 24 jam',label,file,create,list)}
+async function openStories(){
+ const r=await api('stories');
+ const [captionInput,caption]=field('Tulis status','',500);
+ const file=el('input');file.type='file';file.accept='image/*,video/*';file.setAttribute('aria-label','Media status');
+ const publish=btn('Publikasikan status',async()=>{
+  try{
+   if(file.files[0]){
+    const form=new FormData();form.set('caption',caption.value);form.set('file',file.files[0]);
+    await api('stories',{method:'POST',body:form});
+   }else await post('stories',{caption:caption.value});
+   await openStories();notice('Status diterbitkan');
+  }catch(e){report(e)}
+ });
+ const addStatus=btn('＋ Tambah status',()=>modal('Buat status',captionInput,file,publish));
+ addStatus.className='story-add';
+ const center=el('div',undefined,'story-center');
+ const intro=el('p','Status menghilang otomatis setelah 24 jam. Hanya kontak yang saling menyimpan yang dapat melihatnya.','story-intro');
+ const own=r.stories.filter(x=>x.owner===me.id);
+ const recent=r.stories.filter(x=>x.owner!==me.id);
+ const ownRow=el('div',undefined,'story-own');
+ const ownAvatar=el('span',undefined,'story-avatar');paintAvatar(ownAvatar,me);
+ const ownInfo=el('div');ownInfo.append(el('b','Status saya'),el('small',own.length?(own.length+' status aktif'):'Belum ada status'));
+ ownRow.append(ownAvatar,ownInfo,addStatus);
+ if(own.length)ownRow.append(btn('Lihat status',()=>openStoryViewer(own[0])));
+ center.append(el('h3','Status saya'),ownRow);
+ center.append(el('h3','Update terbaru'));
+ if(!recent.length)center.append(el('p','Belum ada update dari kontak.','story-empty'));
+ for(const item of recent)center.append(storyRow(item));
+ if(own.length){
+  center.append(el('h3','Status saya yang aktif'));
+  for(const item of own)center.append(storyRow(item));
+ }
+ modal('Updates · 24 jam',intro,center);
+}
+function storyRow(item){
+ const row=el('article',undefined,'story-row');
+ const avatar=el('span',undefined,'story-avatar'+(item.viewed?' viewed':'unviewed'));paintAvatar(avatar,item);
+ const info=el('div');info.append(el('b',item.name),el('small','@'+item.username+' · '+(item.viewed?'Sudah dilihat':'Belum dilihat')+' · '+new Date(item.created*1000).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})));
+ if(item.caption)info.append(el('small',item.caption,'story-caption'));
+ const open=btn(item.mime?'Lihat status':'Buka status teks',()=>openStoryViewer(item));open.className='story-open';
+ row.append(avatar,info,open);
+ if(item.owner===me.id){
+  row.append(btn('Penonton ('+(item.views||0)+')',async()=>{try{const x=await api('stories/'+item.id+'/viewers');modal('Penonton status',...(x.viewers.length?x.viewers.map(v=>el('p',v.name+' (@'+v.username+')')):[el('p','Belum ada yang melihat status ini.')]),btn('Kembali',()=>openStories().catch(report)))}catch(e){report(e)}}));
+  row.append(btn('Hapus',async()=>{if(!confirm('Hapus status ini?'))return;try{await post('stories/'+item.id+'/delete',{});await openStories();notice('Status dihapus')}catch(e){report(e)}}));
+ }
+ return row;
+}
+async function openStoryViewer(item){
+ try{
+  await post('stories/'+item.id+'/view',{});
+  const content=el('div',undefined,'story-viewer');
+  if(item.caption)content.append(el('p',item.caption,'story-viewer-caption'));
+  if(item.mime)media(content,{mime:item.mime,filename:'Status'},'/api/stories/'+item.id+'/media');
+  if(!item.caption&&!item.mime)content.append(el('p','Status kosong','story-empty'));
+  content.append(el('small',item.name+' · @'+item.username+' · '+new Date(item.created*1000).toLocaleString('id-ID')));
+  modal('Status · '+item.name,content,btn('Kembali ke Updates',()=>openStories().catch(report)));
+ }catch(e){report(e)}
+}
 $('stories').onclick=()=>openStories().catch(report);
 $('book').onclick=async()=>{try{await loadContacts();const list=el('div');const [label,filter]=field('Cari kontak tersimpan','',60);const render=()=>{list.replaceChildren();for(const c of contacts.filter(c=>c.saved&&(c.name+' '+c.username).toLowerCase().includes(filter.value.toLowerCase()))){const row=el('div',undefined,'dash-row');row.append(contactButton(c),btn('Hapus dari buku kontak',async()=>{try{await post('contact',{peer:c.id,remove:true});await loadContacts();render()}catch(e){report(e)}}));row.firstChild.onclick=()=>{closeModal();selectPeer(c).catch(report)};list.append(row)}if(!list.children.length)list.append(el('p','Tidak ada kontak tersimpan'))};filter.oninput=render;render();modal('Buku kontak',label,list)}catch(e){report(e)}};
 $('older').onclick=async()=>{if(!peer||!olderCursor)return;const id=peer.id;try{const r=await api('messages?peer='+id+'&before='+olderCursor);if(peer?.id!==id)return;olderMessages=[...r.messages,...olderMessages];messages=[...r.messages,...messages];olderCursor=r.before;$('older').hidden=olderCursor===null;renderMessages()}catch(e){report(e)}};
