@@ -122,3 +122,14 @@ footer{color:var(--muted)}
   footer{display:none}
 }
 @media(min-width:731px){.mobile-nav{display:none!important}}
+
+/* Keep utility controls out of the conversation header on desktop. */
+@media(min-width:731px){
+  .chat>.view-tools{position:relative;top:auto;left:auto;right:auto;height:0;min-height:0;padding:0;z-index:0;pointer-events:none}
+  .chat>.view-tools #focus-chat,.chat>.view-tools #ucok-fab{display:none}
+}
+/* On mobile only the back affordance remains over the chat shell; Ucok lives in the bottom bar. */
+@media(max-width:730px){
+  .focus-chat .view-tools #ucok-fab{display:none}
+  .focus-chat .view-tools #focus-chat{display:inline-flex;align-items:center;min-height:36px}
+}
