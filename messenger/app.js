@@ -350,13 +350,19 @@ async function probeTurnTransfer(server,url){
     channel.onerror=()=>reject(Error('Data channel failed'));
    });
    echo.catch(()=>{});
-   await a.setLocalDescription(await a.createOffer());await gather(a);
+   const pendingA=[],pendingB=[];
+   a.onicecandidate=e=>{if(e.candidate){if(b.remoteDescription)b.addIceCandidate(e.candidate).catch(()=>{});else pendingA.push(e.candidate)}};
+   b.onicecandidate=e=>{if(e.candidate){if(a.remoteDescription)a.addIceCandidate(e.candidate).catch(()=>{});else pendingB.push(e.candidate)}};
+   await a.setLocalDescription(await a.createOffer());
    await b.setRemoteDescription(a.localDescription);
-   await b.setLocalDescription(await b.createAnswer());await gather(b);
+   for(const candidate of pendingA.splice(0))await b.addIceCandidate(candidate);
+   await b.setLocalDescription(await b.createAnswer());
    await a.setRemoteDescription(b.localDescription);
+   for(const candidate of pendingB.splice(0))await a.addIceCandidate(candidate);
    return await echo;
   };
-  return await Promise.race([work(),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,timeout:true}),40000)})]);
+  const result=await Promise.race([work(),new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,timeout:true}),40000)})]);
+  return {...result,iceA:a.iceConnectionState,iceB:b.iceConnectionState,connectionA:a.connectionState,connectionB:b.connectionState};
  }catch(e){return {ok:false,error:e.name}}
  finally{clearTimeout(timer);a.close();b.close()}
 }
