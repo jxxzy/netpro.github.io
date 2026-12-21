@@ -819,6 +819,42 @@ def admin_action(target):
         return jsonify(ok=True)
     except: c.rollback();raise
 
+@app.get("/api/admin/groups")
+@auth
+def admin_groups():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    try: after=max(0,int(request.args.get("after","0")))
+    except ValueError: return fail("Cursor tidak valid",400)
+    rows=db().execute("""SELECT cg.id,cg.name,u.username owner,
+        (SELECT COUNT(*) FROM group_members WHERE gid=cg.id) members
+        FROM chat_groups cg JOIN users u ON u.id=cg.owner WHERE cg.id>? ORDER BY cg.id LIMIT 51""",(after,)).fetchall()
+    return jsonify(groups=[dict(x) for x in rows[:50]],next=rows[49]["id"] if len(rows)>50 else None)
+
+@app.get("/api/admin/groups/<int:gid>/members")
+@auth
+def admin_group_members(gid):
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    rows=db().execute("""SELECT u.id,u.username,u.name,gm.role FROM group_members gm
+        JOIN users u ON u.id=gm.uid WHERE gm.gid=? ORDER BY u.id LIMIT 500""",(gid,)).fetchall()
+    return jsonify(members=[dict(x) for x in rows])
+
+@app.post("/api/admin/groups/<int:gid>/rename")
+@auth
+def admin_group_rename(gid):
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    if not rate("admin-group:"+str(g.uid),30,60): return fail("Batas tindakan",429)
+    name=txt(body().get("name",""),60).strip()
+    if not name: return fail("Nama wajib diisi",400)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        row=c.execute("SELECT owner FROM chat_groups WHERE id=?",(gid,)).fetchone()
+        if not row:
+            c.rollback();return fail("Grup tidak tersedia",404)
+        c.execute("UPDATE chat_groups SET name=? WHERE id=?",(name,gid))
+        audit(g.uid,row["owner"],"rename_group","Nama grup #"+str(gid)+" diperbarui")
+        c.commit();return jsonify(ok=True)
+    except: c.rollback();raise
+
 @app.get("/api/admin/group-calls")
 @auth
 def admin_group_calls():
