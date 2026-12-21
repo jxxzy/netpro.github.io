@@ -1,8 +1,11 @@
 function shortDate(ts){const d=new Date(ts*1000),n=new Date();return d.toDateString()===n.toDateString()?d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('id-ID',{day:'numeric',month:'short'})}
 function updateInboxBadges(){const d=contacts.reduce((n,c)=>n+c.unread,0),g=groups.reduce((n,c)=>n+c.unread,0);$('private-tab').textContent='Chat pribadi'+(d?' ('+d+')':'');$('group-tab').textContent='Chat grup'+(g?' ('+g+')':'');$('nav-chats').textContent='Chat'+(d+g?' ('+(d+g)+')':'');document.title=(d+g?'('+(d+g)+') ':'')+'NetPro Messenger'}
+function setAppNav(active){document.querySelectorAll('.app-nav button').forEach(node=>{const on=node.id===active;node.classList.toggle('active',on);node.setAttribute('aria-current',on?'page':'false')})}
+function setInboxFilter(value){const allowed=['all','unread','private','group'];inboxFilter=allowed.includes(value)?value:'all';document.querySelectorAll('[data-inbox-filter]').forEach(node=>{const on=node.dataset.inboxFilter===inboxFilter;node.classList.toggle('active',on);node.setAttribute('aria-pressed',String(on))});if(inboxFilter==='private'||inboxFilter==='group'){setFocus(false);setChatTab(inboxFilter)}renderContacts();renderGroups()}
+document.querySelectorAll('[data-inbox-filter]').forEach(node=>node.onclick=()=>setInboxFilter(node.dataset.inboxFilter));
 function setFocus(v){$('workspace').classList.toggle('focus-chat',v);$('focus-chat').textContent=v?'← Kembali ke daftar':'Perbesar chat';if(!v&&!peer&&!group)$('focus-chat').hidden=true}
 $('focus-chat').onclick=()=>setFocus(!$('workspace').classList.contains('focus-chat'));
-$('inbox-filter').oninput=()=>{renderContacts();renderGroups()};
+$('inbox-filter').oninput=()=>{renderContacts();renderGroups()};setInboxFilter('all');
 $('nav-chats').onclick=()=>{$('workspace').classList.remove('dashboard-view');if(typeof closeUcokChat==='function')closeUcokChat(false);setFocus(false);dashboardEpoch++;$('dashboard-panel').hidden=true;if(!peer&&!group)$('empty').hidden=false;$('inbox-filter').focus()};
 $('nav-updates').onclick=()=>openStories().catch(report);
 $('nav-settings').onclick=()=>modal('Pengaturan NetPro',el('p',me.name+' · @'+me.username),btn('Edit profil',()=>{$('profile').click()}),btn('Ganti password',()=>{$('change-password').click()}),btn('Buat status',()=>{$('status').click()}),btn('Buku kontak',()=>{$('book').click()}),btn('Notifikasi',()=>{$('notify').click()}),btn('Dashboard '+(ROLE_LABEL[me.role]||'User'),()=>{closeModal();openDashboard().catch(report)}),btn('Keluar',()=>{$('logout').click()}));const mobileMore=$('mobile-more');if(mobileMore)mobileMore.onclick=()=>$('nav-settings').click();
@@ -26,8 +29,9 @@ function openBackup(){const [a,password]=field('Password akun Superadmin','',128
 
 
 // Keep navigation controls reliable after modular scripts or cached markup change.
+document.querySelectorAll('.app-nav button').forEach(node=>node.addEventListener('click',()=>setAppNav(node.id)));
 function hardenNavigation(){
-  const ids=['focus-chat','nav-chats','nav-updates','nav-calls','nav-settings','nav-lms','nav-ai','mobile-chat','mobile-updates','mobile-calls','mobile-lms','mobile-ai','mobile-dashboard','mobile-more','ucok-fab'];
+  const ids=['focus-chat','nav-chats','nav-updates','nav-calls','nav-contacts','nav-role','nav-settings','nav-lms','nav-ai','mobile-chat','mobile-updates','mobile-calls','mobile-lms','mobile-ai','mobile-dashboard','mobile-more','ucok-fab'];
   for(const id of ids){
     const node=$(id);
     if(!node)continue;
@@ -53,6 +57,10 @@ function openRoleDashboard(){
   accountCursor=0;
   return openDashboard();
 }
+const navContacts=$('nav-contacts');
+if(navContacts)navContacts.onclick=()=>{setAppNav('nav-contacts');if(typeof closeUcokChat==='function')closeUcokChat(false);$('workspace').classList.remove('dashboard-view');$('dashboard-panel').hidden=true;$('empty').hidden=false;setFocus(false);setChatTab('private');renderContacts();$('inbox-filter').focus()};
+const navRole=$('nav-role');
+if(navRole)navRole.onclick=()=>{setAppNav('nav-role');return openRoleDashboard()};
 const roleDashboard=$('dashboard');
 if(roleDashboard)roleDashboard.onclick=()=>Promise.resolve(openRoleDashboard()).catch(report);
 const mobileRoleDashboard=$('mobile-dashboard');

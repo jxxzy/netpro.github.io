@@ -27,8 +27,7 @@ $('ai-new-chat').onclick=()=>{if(!aiHistory.length){renderUcokMessages();return}
 $('ai-help').onclick=()=>{$('ai-text').value='Jelaskan konsep subnetting dengan contoh sederhana';$('ai-text').focus()};
 $('ai-send-form').onsubmit=async e=>{
  e.preventDefault();const text=$('ai-text').value.trim();if(!text)return;
- if(!$('ai-consent').checked){$('ai-consent-note').textContent='Centang izin pemrosesan sebelum mengirim.';return}
- const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
+  const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
  const send=$('ai-send');send.disabled=true;$('ai-status').textContent='Sedang mengetik…';$('ai-consent-note').textContent='';
  try{const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true});aiHistory.push({role:'assistant',text:r.answer,model:r.model,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages()}
  catch(e){$('ai-consent-note').textContent=friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.')}
