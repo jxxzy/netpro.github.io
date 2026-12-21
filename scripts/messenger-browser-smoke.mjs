@@ -64,7 +64,7 @@ try{
   };
 
   await page.locator('#mobile-chat').click();
-  await page.locator('#empty').waitFor({state:'visible'});
+  await page.locator('#private-list').waitFor({state:'visible'});
   await secondPage.goto(base);
   await secondPage.getByRole('button',{name:'Buat akun baru',exact:true}).click();
   await secondPage.getByLabel('Username',{exact:true}).fill(peerUsername);
@@ -90,7 +90,7 @@ try{
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
   assert.equal(await page.locator('#dashboard-title').innerText(),'Dashboard User');
   await page.locator('#mobile-chat').click();
-  await page.locator('#empty').waitFor({state:'visible'});
+  await page.locator('#private-list').waitFor({state:'visible'});
   await page.locator('#mobile-dashboard').click();
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
 
