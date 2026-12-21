@@ -1,61 +1,252 @@
-"""Private framed TCP chat service: actual socket receives message metadata and commits it."""
-import json,socket,socketserver,struct,threading,secrets,hmac,time
+"""Private framed TCP chat transport with bounded concurrency and safe recovery.
+
+The socket is loopback-only and authenticated with a process-local HMAC ticket.
+The public Messenger API remains HTTP; this transport is an internal commit bridge.
+Frames are: 4-byte big-endian JSON length + UTF-8 JSON object.
+"""
+import atexit
+import hmac
+import json
+import secrets
+import socket
+import socketserver
+import struct
+import threading
+import time
 from collections import deque
 
-LIMIT=65536
-def receive_exact(sock,n):
-    data=bytearray()
-    while len(data)<n:
-        x=sock.recv(n-len(data))
-        if not x:raise ConnectionError("Incomplete TCP frame")
-        data.extend(x)
+LIMIT = 65536
+DEFAULT_TIMEOUT = 20
+DEFAULT_CLIENTS = 16
+DEFAULT_RETRIES = 2
+MAX_TICKET = 64
+
+
+class FrameError(ValueError):
+    """A malformed or oversized transport frame."""
+
+
+def receive_exact(sock, n):
+    if not isinstance(n, int) or n < 0 or n > LIMIT + 4:
+        raise FrameError("Invalid read length")
+    data = bytearray()
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            raise ConnectionError("Incomplete TCP frame")
+        data.extend(chunk)
     return bytes(data)
+
+
 def receive(sock):
-    n=struct.unpack("!I",receive_exact(sock,4))[0]
-    if not 0<n<=LIMIT:raise ValueError("Invalid frame")
-    return json.loads(receive_exact(sock,n))
-def send(sock,obj):
-    raw=json.dumps(obj,ensure_ascii=False,separators=(",",":")).encode()
-    if len(raw)>LIMIT:raise ValueError("Frame too large")
-    sock.sendall(struct.pack("!I",len(raw))+raw)
+    header = receive_exact(sock, 4)
+    size = struct.unpack("!I", header)[0]
+    if not 0 < size <= LIMIT:
+        raise FrameError("Invalid frame length")
+    try:
+        value = json.loads(receive_exact(sock, size).decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise FrameError("Invalid JSON frame") from exc
+    if not isinstance(value, dict):
+        raise FrameError("Frame must be a JSON object")
+    return value
+
+
+def send(sock, obj):
+    if not isinstance(obj, dict):
+        raise FrameError("Frame must be a JSON object")
+    try:
+        raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise FrameError("Object cannot be encoded") from exc
+    if not 0 < len(raw) <= LIMIT:
+        raise FrameError("Frame too large")
+    sock.sendall(struct.pack("!I", len(raw)) + raw)
+
 
 class TCPChat:
-    def __init__(self,commit):
-        self.key=secrets.token_urlsafe(32);self.lock=threading.Lock();self.pending={};self.events=deque(maxlen=100);self.active=0;self.slots=threading.BoundedSemaphore(16)
-        bridge=self
+    def __init__(
+        self,
+        commit,
+        *,
+        timeout=DEFAULT_TIMEOUT,
+        max_clients=DEFAULT_CLIENTS,
+        retries=DEFAULT_RETRIES,
+    ):
+        self.key = secrets.token_urlsafe(32)
+        self.timeout = max(1, int(timeout))
+        self.max_clients = max(1, int(max_clients))
+        self.retries = max(0, int(retries))
+        self.lock = threading.RLock()
+        self.pending = {}
+        self.events = deque(maxlen=100)
+        self.active = 0
+        self.slots = threading.BoundedSemaphore(self.max_clients)
+        self.closed = threading.Event()
+        bridge = self
+
         class Handler(socketserver.BaseRequestHandler):
             def handle(self):
-                if not bridge.slots.acquire(False):return
-                with bridge.lock:bridge.active+=1
-                start=time.monotonic();ok=False
+                acquired = bridge.slots.acquire(False)
+                if not acquired:
+                    try:
+                        send(self.request, {"error": "TCP capacity reached", "status": 503})
+                    except Exception:
+                        pass
+                    return
+
+                started = time.monotonic()
+                ticket = None
+                payload = None
+                ok = False
+                error = None
+                with bridge.lock:
+                    bridge.active += 1
                 try:
-                    self.request.settimeout(20);packet=receive(self.request)
-                    if not isinstance(packet,dict) or not isinstance(packet.get("key"),str) or not hmac.compare_digest(packet["key"],bridge.key):return
-                    ticket=packet.get("ticket")
-                    with bridge.lock:payload=bridge.pending.pop(ticket,None) if isinstance(ticket,str) else None
-                    if payload is None or packet.get("message")!=payload[0]:send(self.request,{"error":"Invalid ticket"});return
-                    result=commit(*payload);ok="id" in result;send(self.request,result)
+                    self.request.settimeout(bridge.timeout)
+                    packet = receive(self.request)
+                    supplied_key = packet.get("key")
+                    if not isinstance(supplied_key, str) or not hmac.compare_digest(
+                        supplied_key, bridge.key
+                    ):
+                        raise PermissionError("Invalid transport key")
+                    ticket = packet.get("ticket")
+                    if (
+                        not isinstance(ticket, str)
+                        or not ticket
+                        or len(ticket) > MAX_TICKET
+                    ):
+                        raise FrameError("Invalid ticket")
+                    with bridge.lock:
+                        payload = bridge.pending.get(ticket)
+                    if payload is None or packet.get("message") != payload[0]:
+                        send(self.request, {"error": "Invalid ticket", "status": 400})
+                        return
+                    result = payload[2](*payload[:2])
+                    if not isinstance(result, dict):
+                        raise RuntimeError("TCP commit returned invalid result")
+                    send(self.request, result)
+                    ok = "id" in result
+                except (PermissionError, FrameError):
+                    error = "invalid_frame"
+                    try:
+                        send(self.request, {"error": "Invalid TCP frame", "status": 400})
+                    except Exception:
+                        pass
+                except (ConnectionError, OSError, TimeoutError):
+                    error = "connection"
+                    try:
+                        send(self.request, {"error": "TCP connection failed", "status": 502})
+                    except Exception:
+                        pass
                 except Exception:
-                    try:send(self.request,{"error":"TCP commit failed"})
-                    except Exception:pass
+                    error = "commit"
+                    try:
+                        send(self.request, {"error": "TCP commit failed", "status": 502})
+                    except Exception:
+                        pass
                 finally:
                     with bridge.lock:
-                        bridge.active-=1;bridge.events.append({"at":int(time.time()),"ok":ok,"ms":round((time.monotonic()-start)*1000)})
+                        if ticket and bridge.pending.get(ticket) is payload:
+                            bridge.pending.pop(ticket, None)
+                        bridge.active -= 1
+                        bridge.events.append(
+                            {
+                                "at": int(time.time()),
+                                "ok": ok,
+                                "error": error,
+                                "ms": round((time.monotonic() - started) * 1000),
+                            }
+                        )
                     bridge.slots.release()
+
         class Server(socketserver.ThreadingTCPServer):
-            daemon_threads=True
-            request_queue_size=16
-        self.server=Server(("127.0.0.1",0),Handler);self.port=self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever,daemon=True).start()
-    def deliver(self,metadata,data):
-        ticket=secrets.token_hex(24)
+            allow_reuse_address = True
+            daemon_threads = True
+            block_on_close = False
+            request_queue_size = max(16, self.max_clients)
+
+        self.server = Server(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(
+            target=self.server.serve_forever,
+            name="netpro-tcp-server",
+            daemon=True,
+        )
+        self.thread.start()
+        atexit.register(self.shutdown)
+
+    def deliver(self, metadata, data, commit=None):
+        if self.closed.is_set():
+            raise RuntimeError("TCP chat is shut down")
+        if not isinstance(metadata, dict):
+            raise ValueError("TCP metadata must be an object")
+        if commit is None:
+            commit = getattr(self.server, "commit", None)
+        if commit is None:
+            raise RuntimeError("TCP commit handler is not configured")
+        ticket = secrets.token_hex(24)
+        payload = (metadata, data, commit)
         with self.lock:
-            if len(self.pending)>=16:raise RuntimeError("TCP queue full")
-            self.pending[ticket]=(metadata,data)
+            if len(self.pending) >= self.max_clients:
+                raise RuntimeError("TCP queue full")
+            self.pending[ticket] = payload
+
+        last = None
         try:
-            with socket.create_connection(("127.0.0.1",self.port),timeout=20) as sock:
-                sock.settimeout(30);send(sock,{"key":self.key,"ticket":ticket,"message":metadata});return receive(sock)
+            for attempt in range(self.retries + 1):
+                if self.closed.is_set():
+                    raise RuntimeError("TCP chat is shut down")
+                try:
+                    with socket.create_connection(
+                        ("127.0.0.1", self.port), timeout=self.timeout
+                    ) as sock:
+                        sock.settimeout(self.timeout)
+                        send(
+                            sock,
+                            {
+                                "key": self.key,
+                                "ticket": ticket,
+                                "message": metadata,
+                            },
+                        )
+                        result = receive(sock)
+                        if not isinstance(result, dict):
+                            raise FrameError("Invalid TCP response")
+                        return result
+                except (ConnectionError, OSError, TimeoutError, FrameError) as exc:
+                    last = exc
+                    if attempt >= self.retries:
+                        raise
+                    time.sleep(min(0.25 * (2**attempt), 1.0))
+            raise last or RuntimeError("TCP delivery failed")
         finally:
-            with self.lock:self.pending.pop(ticket,None)
+            with self.lock:
+                self.pending.pop(ticket, None)
+
+    def shutdown(self):
+        if self.closed.is_set():
+            return
+        self.closed.set()
+        try:
+            self.server.shutdown()
+        finally:
+            self.server.server_close()
+            if self.thread is not threading.current_thread():
+                self.thread.join(timeout=self.timeout + 1)
+
+    close = shutdown
+
     def stats(self):
-        with self.lock:return {"online":True,"port":self.port,"active":self.active,"events":list(self.events)}
+        with self.lock:
+            return {
+                "online": not self.closed.is_set(),
+                "port": self.port,
+                "active": self.active,
+                "capacity": self.max_clients,
+                "queue": len(self.pending),
+                "framing": "uint32-big-endian-json",
+                "timeout_seconds": self.timeout,
+                "retries": self.retries,
+                "events": list(self.events),
+            }
