@@ -1,6 +1,7 @@
+function validateClientMedia(file,kind='media'){if(!file)return false;const max=10*1024*1024;if(file.size>max){notice(kind+' maksimal 10 MiB');return false}return true}
 function paintAvatar(node,u){const initials=u.name.slice(0,2).toUpperCase();if(node.dataset.version===String(u.avatar_version||'')&&(node.textContent===initials||node.querySelector('img')))return;node.dataset.version=String(u.avatar_version||'');node.replaceChildren(el('span',initials));if(u.avatar_version){const image=el('img');image.alt='';image.src='/api/avatar/'+u.id+'?v='+u.avatar_version;image.onload=()=>{if(node.dataset.version===String(u.avatar_version))node.replaceChildren(image)}}}
 const editProfile=$('profile').onclick;
-$('profile').onclick=()=>{editProfile();const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp,image/gif';file.setAttribute('aria-label','Foto profil');$('modal-body').append(el('h3','Foto profil'),file,btn('Unggah foto',async()=>{if(!file.files[0])return notice('Pilih foto');try{const form=new FormData();form.set('file',file.files[0]);await api('avatar',{method:'POST',body:form});showWorkspace((await api('me')).user);closeModal();notice('Foto profil tersimpan')}catch(e){report(e)}}),btn('Hapus foto',async()=>{try{await post('avatar',{remove:true});showWorkspace((await api('me')).user);closeModal()}catch(e){report(e)}}))};
+$('profile').onclick=()=>{editProfile();const file=el('input');file.type='file';file.accept='image/png,image/jpeg,image/webp,image/gif';file.setAttribute('aria-label','Foto profil');file.onchange=()=>{if(file.files[0]&&!validateClientMedia(file.files[0],'Foto profil'))file.value=''};$('modal-body').append(el('h3','Foto profil'),file,btn('Unggah foto',async()=>{if(!file.files[0])return notice('Pilih foto');try{const form=new FormData();form.set('file',file.files[0]);await api('avatar',{method:'POST',body:form});showWorkspace((await api('me')).user);closeModal();notice('Foto profil tersimpan')}catch(e){report(e)}}),btn('Hapus foto',async()=>{try{await post('avatar',{remove:true});showWorkspace((await api('me')).user);closeModal()}catch(e){report(e)}}))};
 async function openStories(){
  const r=await api('stories');
  const [captionInput,caption]=field('Tulis status','',500);
@@ -8,13 +9,14 @@ async function openStories(){
  const publish=btn('Publikasikan status',async()=>{
   try{
    if(file.files[0]){
+    if(!validateClientMedia(file.files[0],'Media status'))return;
     const form=new FormData();form.set('caption',caption.value);form.set('file',file.files[0]);
     await api('stories',{method:'POST',body:form});
    }else await post('stories',{caption:caption.value});
    await openStories();notice('Status diterbitkan');
   }catch(e){report(e)}
  });
- const addStatus=btn('＋ Tambah status',()=>modal('Buat status',captionInput,file,publish));
+ file.onchange=()=>{if(file.files[0]&&!validateClientMedia(file.files[0],'Media status'))file.value=''};const addStatus=btn('＋ Tambah status',()=>modal('Buat status',captionInput,file,publish));
  addStatus.className='story-add';
  const center=el('div',undefined,'story-center');
  const intro=el('p','Status menghilang otomatis setelah 24 jam. Hanya kontak yang saling menyimpan yang dapat melihatnya.','story-intro');

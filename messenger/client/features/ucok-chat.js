@@ -1,6 +1,6 @@
 let aiChatActive=false;
 let aiHistory=[];
-let aiRetryPrompt='';
+let aiRetryPrompt='',aiRetryBypass=false,aiRetryTimer=null,aiRetryUntil=0;
 let aiBusy=false;
 let aiMediaFile=null,aiMediaUrl='',aiRecorder=null,aiRecordStream=null,aiRecordParts=[];
 let aiRecordToken=0,aiConfigured=true;
@@ -43,7 +43,7 @@ async function refreshAiStatus(){
  }catch{node.textContent='Status AI tidak tersedia';}
  setAiControls();
 }
-function closeUcokChat(keepFocus=false){aiChatActive=false;clearAiMedia();const node=$('ai-conversation');if(node)node.hidden=true;if(!keepFocus&&typeof renderContacts==='function')renderContacts()}
+function closeUcokChat(keepFocus=false){aiChatActive=false;clearAiRetry();clearAiMedia();const node=$('ai-conversation');if(node)node.hidden=true;if(!keepFocus&&typeof renderContacts==='function')renderContacts()}
 function openUcokChat(topic=''){
  if(!me)return Promise.resolve();
  aiChatActive=true;
@@ -54,7 +54,6 @@ function openUcokChat(topic=''){
  $('focus-chat').hidden=false;setFocus(true);setChatTab('private');
  loadAiHistory();renderUcokMessages();
  if(topic)$('ai-topic').value=topic;
- if($('ai-consent'))$('ai-consent').checked=false;
  renderContacts();$('ai-text').focus();refreshAiStatus().catch(()=>{});
  return Promise.resolve();
 }
@@ -67,9 +66,10 @@ function aiMediaKind(file){
 }
 function clearAiMedia(){
  if(aiMediaUrl){URL.revokeObjectURL(aiMediaUrl);aiMediaUrl=''}
- const recorder=aiRecorder;aiRecordToken++;
- if(recorder&&recorder.state!=='inactive')recorder.stop();
- aiRecordStream?.getTracks().forEach(track=>track.stop());aiRecorder=null;aiRecordStream=null;aiRecordParts=[];
+ const recorder=aiRecorder;aiRecorder=null;aiRecordToken++;
+ if(recorder&&recorder.state!=='inactive'){recorder.onstop=null;recorder.stop()}
+ const stream=aiRecordStream;aiRecordStream=null;
+ stream?.getTracks().forEach(track=>track.stop());aiRecordParts=[];
  aiMediaFile=null;
  const input=$('ai-media');if(input)input.value='';
  const preview=$('ai-media-preview');if(preview){preview.replaceChildren();preview.hidden=true}
@@ -160,6 +160,7 @@ function renderUcokMessages(){
   bubble.append(el('small',own?'Anda':'Ucok AI'));
   if(item.media){const kind=item.media.kind==='image'?'Foto':item.media.kind==='video'?'Video':'Suara';bubble.append(el('div',kind+' terlampir'+(item.media.name?' · '+item.media.name:' '),'ai-media-chip'))}
   bubble.append(renderUcokAnswer(item.text||''));
+  if(item.failed)bubble.append(el('small','Belum terkirim · tekan Coba lagi untuk mengulang','ai-failed'));
   for(const source of item.sources||[]){
    const safePath=String(source).split('/').filter(Boolean).map(part=>encodeURIComponent(part)).join('/');
    const link=el('a','Materi: '+String(source));link.className='ai-source';link.href='/lms/'+safePath;bubble.append(link);
@@ -176,41 +177,42 @@ function ensureAiControls(){
   })];
   const current=topic.value;topic.replaceChildren(...options.map(([value,label])=>{const option=el('option',label);option.value=value;return option}));topic.value=options.some(([value])=>value===current)?current:'';
  }
- const form=$('ai-send-form'),compose=form?.querySelector('.compose');
- if(form&&compose&&!$('ai-consent')){
-  const label=el('label','Saya setuju pertanyaan/media dikirim ke NVIDIA untuk diproses.','ai-consent'),input=el('input');input.type='checkbox';input.id='ai-consent';label.prepend(input);form.insertBefore(label,compose);
- }
 }
 ensureAiControls();
 $('ai-options-toggle').onclick=()=>{const node=$('ai-options'),hidden=!node.hidden;node.hidden=hidden;$('ai-options-toggle').setAttribute('aria-expanded',String(!hidden))};
 $('ai-new-chat').onclick=()=>{if(!aiHistory.length){renderUcokMessages();return}if(confirm('Mulai chat Ucok baru? Riwayat di perangkat ini akan dihapus.')){aiHistory=[];saveAiHistory();renderUcokMessages()}};
 $('ai-help').onclick=()=>{$('ai-text').value='Jelaskan konsep subnetting dengan contoh sederhana';$('ai-text').focus()};
-function clearAiRetry(){aiRetryPrompt='';$('ai-consent-note').textContent='';$('ai-retry')?.remove()}
-function showAiRetry(message,prompt){
- const note=$('ai-consent-note');note.textContent=message;aiRetryPrompt=prompt;
+function clearAiRetry(){aiRetryPrompt='';aiRetryBypass=false;aiRetryUntil=0;if(aiRetryTimer){clearInterval(aiRetryTimer);aiRetryTimer=null}const note=$('ai-consent-note');if(note)note.textContent='';$('ai-retry')?.remove()}
+function showAiRetry(message,prompt,cooldown=0){
+ const note=$('ai-consent-note');if(!note)return;
+ aiRetryPrompt=prompt;aiRetryUntil=Date.now()+cooldown*1000;note.textContent=message;
  $('ai-retry')?.remove();
  const retry=btn('Coba lagi',()=>{
-  const value=aiRetryPrompt,last=aiHistory[aiHistory.length-1];
-  if(last?.role==='user'&&last.text===value){aiHistory.pop();saveAiHistory();renderUcokMessages()}
-  $('ai-text').value=value;$('ai-text').focus();clearAiRetry();
+  if(Date.now()<aiRetryUntil){notice('Tunggu sebentar sebelum mencoba lagi.');return}
+  aiRetryBypass=true;$('ai-text').value=aiRetryPrompt;$('ai-text').focus();clearAiRetry();aiRetryBypass=true;
  });
  retry.id='ai-retry';retry.className='ai-retry';retry.setAttribute('aria-label','Coba kirim ulang pesan ke Ucok AI');note.after(retry);
+ if(cooldown>0){
+  retry.disabled=true;let remaining=cooldown;
+  retry.textContent='Coba lagi ('+remaining+' dtk)';
+  aiRetryTimer=setInterval(()=>{remaining=Math.max(0,Math.ceil((aiRetryUntil-Date.now())/1000));retry.textContent=remaining?'Coba lagi ('+remaining+' dtk)':'Coba lagi';if(!remaining){retry.disabled=false;clearInterval(aiRetryTimer);aiRetryTimer=null}},250);
+ }
 }
 $('ai-send-form').onsubmit=async e=>{
  e.preventDefault();const text=$('ai-text').value.trim();if((!text&&!aiMediaFile)||aiBusy)return;
- if(!$('ai-consent')?.checked){$('ai-consent-note').textContent='Centang persetujuan sebelum mengirim pertanyaan atau media ke NVIDIA.';return}
- const last=aiHistory[aiHistory.length-1];
- if(last?.role==='user'&&last.text===text&&!aiMediaFile&&Date.now()-(last.created||0)<5000){notice('Pesan yang sama baru saja dikirim.');return}
+ const last=aiHistory[aiHistory.length-1],retrying=aiRetryBypass;aiRetryBypass=false;
+ if(last?.role==='user'&&last.text===text&&!last.failed&&!aiMediaFile&&!retrying&&Date.now()-(last.created||0)<5000){notice('Pesan yang sama baru saja dikirim.');return}
+ if(retrying&&last?.role==='user'&&last.failed)aiHistory.pop();
  clearAiRetry();aiBusy=true;
  const topic=$('ai-topic').value,mediaFile=aiMediaFile;let mediaPayload=null;
  setAiControls();$('ai-status').textContent=mediaFile?'Menyiapkan media…':'Sedang mengetik…';
  try{
   if(mediaFile){const kind=aiMediaKind(mediaFile),mime=mediaFile.type||({image:'image/jpeg',audio:'audio/mpeg',video:'video/mp4'}[kind]||'application/octet-stream');mediaPayload={kind,mime,data:await fileDataUrl(mediaFile,mime)}}
-  aiHistory.push({role:'user',text:text||'Jelaskan media ini.',media:mediaPayload?{kind:mediaPayload.kind,name:mediaFile.name,mime:mediaFile.type}:undefined,created:Date.now()});
+  aiHistory.push({role:'user',text:text||'Jelaskan media ini.',media:mediaPayload?{kind:mediaPayload.kind,name:mediaFile.name,mime:mediaFile.type}:undefined,created:Date.now(),failed:false});
   saveAiHistory();$('ai-text').value='';renderUcokMessages();$('ai-status').textContent='Sedang mengetik…';
   const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true,media:mediaPayload});
   aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages();clearAiMedia();if($('ai-consent'))$('ai-consent').checked=false;
- }catch(e){showAiRetry(e?.status===503&&e?.message?e.message:friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.'),text||'Jelaskan media ini.')}
+ }catch(e){const failed=aiHistory.at(-1);if(failed?.role==='user')failed.failed=true;saveAiHistory();renderUcokMessages();const cooldown=e?.status===429?8:0;showAiRetry(cooldown?'Terlalu banyak permintaan. Tunggu '+cooldown+' detik sebelum mencoba lagi.':friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.'),text||'Jelaskan media ini.',cooldown)}
  finally{aiBusy=false;setAiControls();refreshAiStatus().catch(()=>{})}
 };
 $('ai-media').onchange=e=>{const file=e.target.files?.[0];if(file)setAiMedia(file)};
