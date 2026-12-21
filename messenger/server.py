@@ -496,6 +496,7 @@ _turn_cache_lock=threading.Lock()
 @auth
 def ice():
     from urllib.request import Request, urlopen
+    from urllib.error import HTTPError
     servers=[{"urls":"stun:stun.l.google.com:19302"}]
     key=os.environ.get("CLOUDFLARE_TURN_KEY_ID","").strip()
     token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","").strip()
@@ -528,8 +529,8 @@ def ice():
             response.headers["Retry-After"]="60"
             return response,429
         try:
-            req=Request("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",data=b'{"ttl":3600}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
-            with urlopen(req,timeout=8) as response:
+            req=Request("https://rtc.live.cloudflare.com/v1/turn/keys/"+key+"/credentials/generate-ice-servers",data=b'{"ttl":3600}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Accept":"application/json","User-Agent":"NetProMessenger/1.0"},method="POST")
+            with urlopen(req,timeout=15) as response:
                 result=json.loads(response.read(65536))
             relay=[]
             items=result.get("iceServers")
@@ -560,6 +561,14 @@ def ice():
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
             turn_error="credential_generation_failed"
             status=getattr(exc,"code",None)
+            if isinstance(exc,HTTPError):
+                try:
+                    payload=json.loads(exc.read(4096))
+                    errors=payload.get("errors",[]) if isinstance(payload,dict) else []
+                    codes=[str(e.get("code")) for e in errors if isinstance(e,dict) and isinstance(e.get("code"),int)]
+                    app.logger.warning("Cloudflare TURN rejection: HTTP %s, error codes %s, cf-ray %s",status,",".join(codes),exc.headers.get("cf-ray","unavailable"))
+                except (ValueError,OSError,AttributeError,TypeError):
+                    app.logger.warning("Cloudflare TURN rejection: HTTP %s, non-JSON response",status)
             turn_detail=("HTTP "+str(status)) if isinstance(status,int) else type(exc).__name__
             if status in (401,403):
                 with _turn_cache_lock:
