@@ -212,7 +212,7 @@ $('ai-send-form').onsubmit=async e=>{
   saveAiHistory();$('ai-text').value='';renderUcokMessages();$('ai-status').textContent='Sedang mengetik…';
   const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true,media:mediaPayload});
   aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages();clearAiMedia();if($('ai-consent'))$('ai-consent').checked=false;
- }catch(e){const failed=aiHistory.at(-1);if(failed?.role==='user')failed.failed=true;saveAiHistory();renderUcokMessages();const cooldown=e?.status===429?8:0;showAiRetry(cooldown?'Terlalu banyak permintaan. Tunggu '+cooldown+' detik sebelum mencoba lagi.':friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.'),text||'Jelaskan media ini.',cooldown)}
+ }catch(e){const failed=aiHistory.at(-1);if(failed?.role==='user')failed.failed=true;saveAiHistory();renderUcokMessages();const cooldown=e?.status===429?Math.max(5,Math.min(Number(e.retryAfter)||8,60)):0;const message=e?.status===429?(e.message||'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.'):friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.');showAiRetry(cooldown?message:message,text||'Jelaskan media ini.',cooldown)}
  finally{aiBusy=false;setAiControls();refreshAiStatus().catch(()=>{})}
 };
 $('ai-media').onchange=e=>{const file=e.target.files?.[0];if(file)setAiMedia(file)};
