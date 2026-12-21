@@ -42,14 +42,19 @@ def complete(messages,max_tokens=1600):
         if not isinstance(answer,str) or not answer.strip():return None,502
         return answer[:20000],200
     finally:res.close()
-def probe():
+def probe(attempts=3,delay=2):
     if not configured():return
     if not SLOTS.acquire(False):return
     try:
-        answer,code=complete([{"role":"user","content":"Answer with only the word OK. This is a synthetic service connectivity check."}],256)
-        PROBE.update(state="pass" if code==200 and answer else "failed",checked_at=int(time.time()),http=code)
-    except (requests.RequestException,KeyError,IndexError,TypeError,ValueError):
-        PROBE.update(state="failed",checked_at=int(time.time()),http=None)
+        attempts=max(1,min(int(attempts),5))
+        for attempt in range(attempts):
+            try:
+                answer,code=complete([{"role":"user","content":"Answer with only the word OK. This is a synthetic service connectivity check."}],256)
+                PROBE.update(state="pass" if code==200 and answer else "failed",checked_at=int(time.time()),http=code)
+            except (requests.RequestException,KeyError,IndexError,TypeError,ValueError):
+                PROBE.update(state="failed",checked_at=int(time.time()),http=None)
+            if PROBE["state"]=="pass":break
+            if attempt+1<attempts:time.sleep(max(0,min(delay*(attempt+1),10)))
     finally:SLOTS.release()
     print("NETPRO NVIDIA inference: "+PROBE["state"]+" HTTP "+str(PROBE.get("http")),flush=True)
 def install(app,auth,body,fail,rate,conn,now):
@@ -84,3 +89,4 @@ def install(app,auth,body,fail,rate,conn,now):
             return jsonify(answer=answer,model=model(),topic=topic,sources=sources)
         except (requests.RequestException,KeyError,IndexError,TypeError,ValueError):return fail("NVIDIA AI tidak tersedia",502)
         finally:SLOTS.release()
+

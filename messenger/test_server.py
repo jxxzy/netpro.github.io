@@ -49,6 +49,19 @@ class HealthStatusTest(unittest.TestCase):
         self.assertEqual(readiness.status_code,503)
         self.assertFalse(readiness.json["acceptance_ready"])
 
+class NvidiaProbeRetryTest(unittest.TestCase):
+    def test_startup_probe_retries_transient_failure(self):
+        from unittest.mock import patch
+        from messenger import nvidia_ai
+        nvidia_ai.PROBE.clear()
+        nvidia_ai.PROBE.update(state="not_run",checked_at=None)
+        with patch.dict(os.environ,{"NETPRO_NVIDIA_API_KEY":"test-key"}),patch.object(nvidia_ai,"complete",side_effect=[(None,None),("OK",200)]) as complete,patch.object(nvidia_ai.time,"sleep") as sleep:
+            nvidia_ai.probe(attempts=3,delay=0)
+        self.assertEqual(nvidia_ai.PROBE["state"],"pass")
+        self.assertEqual(nvidia_ai.PROBE["http"],200)
+        self.assertEqual(complete.call_count,2)
+        sleep.assert_called_once()
+
 class MessengerTest(unittest.TestCase):
     def setUp(self):
         self.a=app.test_client()
