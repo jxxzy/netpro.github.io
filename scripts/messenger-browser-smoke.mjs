@@ -69,7 +69,7 @@ try{
   await page.locator('#mobile-dashboard').click();
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
   assert.equal(await page.locator('#dashboard-title').innerText(),'Dashboard User');
-  await page.locator('#messenger-mode').click();
+  await page.locator('#mobile-chat').click();
   await page.locator('#empty').waitFor({state:'visible'});
   await page.locator('#mobile-dashboard').click();
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
