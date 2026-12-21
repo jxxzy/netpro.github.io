@@ -1,0 +1,93 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {spawn} from 'node:child_process';
+
+const port=18765;
+const base=`http://127.0.0.1:${port}/`;
+const dataDir=await mkdtemp(`${tmpdir()}/netpro-messenger-uat-`);
+const server=spawn('python',['-m','messenger.server'],{
+  cwd:process.cwd(),
+  env:{...process.env,PORT:String(port),DATA_DIR:dataDir,COOKIE_SECURE:'0',
+    NETPRO_NVIDIA_API_KEY:'',NETPRO_DRIVE_FOLDER_ID:'',NETPRO_DRIVE_CLIENT_ID:'',
+    NETPRO_DRIVE_CLIENT_SECRET:'',NETPRO_DRIVE_REFRESH_TOKEN:''},
+  stdio:['ignore','ignore','pipe']
+});
+let browser;
+try{
+  let ready=false,last='';
+  for(let i=0;i<60;i++){
+    try{
+      const response=await fetch(new URL('health',base),{signal:AbortSignal.timeout(1000)});
+      if(response.ok){ready=true;break}
+      last='HTTP '+response.status;
+    }catch(error){last=error.message}
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  assert.equal(ready,true,`Messenger server did not start: ${last}`);
+
+  browser=await chromium.launch({headless:true});
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const page=await context.newPage();
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+
+  const username='qa'+Date.now().toString(36).slice(-10);
+  const password='qa-mobile-password-123';
+  await page.goto(base);
+  await page.getByRole('button',{name:'Buat akun baru',exact:true}).click();
+  await page.getByLabel('Username',{exact:true}).fill(username);
+  await page.getByLabel('Nama',{exact:true}).fill('Mobile QA');
+  await page.getByLabel('Password',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'Daftar',exact:true}).click();
+  await page.locator('#workspace').waitFor({state:'visible',timeout:10000});
+  await page.locator('#mobile-nav').waitFor({state:'visible',timeout:5000});
+  assert.equal(await page.locator('#mobile-nav').evaluate(element=>getComputedStyle(element).display),'grid');
+
+  const closeModal=async()=>{
+    if(await page.locator('#modal').isVisible()){
+      await page.locator('#modal-close').click();
+      await page.locator('#modal').waitFor({state:'hidden',timeout:3000});
+    }
+  };
+  const checkModal=async(id,expected)=>{
+    await closeModal();
+    await page.locator(id).click();
+    await page.locator('#modal-title').waitFor({state:'visible',timeout:5000});
+    assert.equal(await page.locator('#modal-title').innerText(),expected);
+    await closeModal();
+  };
+
+  await page.locator('#mobile-chat').click();
+  await page.locator('#empty').waitFor({state:'visible'});
+  await checkModal('#mobile-updates','Updates · 24 jam');
+  await checkModal('#mobile-calls','Riwayat panggilan');
+  await checkModal('#mobile-lms','NetPro LMS');
+  await checkModal('#mobile-ai','Chat dengan Ucok');
+
+  await page.locator('#mobile-dashboard').click();
+  await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
+  assert.equal(await page.locator('#dashboard-title').innerText(),'Dashboard User');
+  await page.locator('#messenger-mode').click();
+  await page.locator('#empty').waitFor({state:'visible'});
+  await page.locator('#mobile-dashboard').click();
+  await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
+
+  await page.reload();
+  await page.locator('#workspace').waitFor({state:'visible',timeout:10000});
+  assert.equal(await page.locator('#role-label').innerText(),'User');
+  assert.equal(await page.locator('#mobile-nav').isVisible(),true);
+  await page.locator('#mobile-updates').click();
+  await page.locator('#modal-title').waitFor({state:'visible',timeout:5000});
+  assert.equal(await page.locator('#modal-title').innerText(),'Updates · 24 jam');
+  await closeModal();
+
+  assert.deepEqual(errors,[]);
+  console.log('PASS Messenger mobile bottom navigation, role dashboard toggle, session reload and console errors');
+}finally{
+  await browser?.close();
+  server.kill('SIGTERM');
+  await new Promise(resolve=>setTimeout(resolve,200));
+  await rm(dataDir,{recursive:true,force:true});
+}
