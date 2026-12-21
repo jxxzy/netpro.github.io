@@ -19,7 +19,7 @@ function openUcokChat(topic=''){
 }
 function renderUcokMessages(){
  const dest=$('ai-messages');if(!dest)return;dest.replaceChildren();
- if(!aiHistory.length){const welcome=el('div',undefined,'ai-welcome');welcome.append(el('h3','Halo, aku Ucok'),el('p','Tanyakan materi Network Programming seperti kamu mengirim pesan ke teman. Aku bisa membantu menjelaskan konsep, latihan, dan materi LMS.'),el('small','Ucok memakai provider NVIDIA. Jangan kirim password, token, atau data rahasia.'));dest.append(welcome);return}
+ if(!aiHistory.length){const welcome=el('div',undefined,'ai-welcome');welcome.append(el('h3','Halo, aku Ucok'),el('p','Tanyakan materi Network Programming seperti kamu mengirim pesan ke teman. Aku bisa membantu menjelaskan konsep, latihan, dan materi LMS.'),el('small','Ucok adalah asisten belajar NetPro. Jangan kirim password, token, atau data rahasia.'));dest.append(welcome);return}
  for(const item of aiHistory){const own=item.role==='user',bubble=el('article',undefined,'bubble ai-bubble'+(own?' own':''));bubble.append(el('small',own?'Anda':'Ucok AI'));const body=el('pre',item.text||'');bubble.append(body);for(const source of item.sources||[]){const link=el('a','Materi: '+source);link.className='ai-source';link.href='/lms/'+source;bubble.append(link)}dest.append(bubble)}
  dest.scrollTop=dest.scrollHeight;
 }
