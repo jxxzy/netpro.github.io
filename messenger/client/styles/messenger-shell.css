@@ -201,3 +201,17 @@ footer{color:var(--muted)}
  .ai-bubble{max-width:86%}
  #ai-send-form{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
 }
+
+
+/* Completion baseline: explicit theme, reduced motion, and retry state. */
+#connection.offline{color:#ffd7a8}
+#connection-retry{padding:4px 8px;border-radius:999px;background:#fff3df;color:#7b4b08;border-color:#f0c883;font-size:11px}
+:root[data-theme="light"]{color-scheme:light;--bg:#eaf2f3;--panel:#fff;--ink:#16333d;--muted:#617982;--line:#d8e5e7;--accent:#0a8b83;--accent-strong:#08756f;--soft:#e1f3ef;--own:#d8f5e8;--header:#14343f}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0d1b22;--panel:#142a33;--ink:#edf6f5;--muted:#a8c0c5;--line:#29434c;--accent:#12a99d;--accent-strong:#61d5c5;--soft:#1e4742;--own:#1b5047;--header:#102a35}
+:root[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+:root[data-theme="dark"] #workspace aside,:root[data-theme="dark"] .chat-header,:root[data-theme="dark"] #send-form,:root[data-theme="dark"] #group-send-form,:root[data-theme="dark"] #ai-send-form{background:var(--panel)}
+:root[data-theme="dark"] .app-nav,:root[data-theme="dark"] .identity{background:#10232b}
+:root[data-theme="dark"] input,:root[data-theme="dark"] textarea,:root[data-theme="dark"] select,:root[data-theme="dark"] button{background:#17323c;color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .primary{background:var(--accent-strong);color:#08231f;border-color:var(--accent-strong)}
+:root[data-text-size="large"] body{font-size:17px}
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:0.001ms!important}
