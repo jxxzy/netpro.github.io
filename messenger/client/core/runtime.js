@@ -1,0 +1,19 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+const btn=(t,fn)=>{const b=el('button',t);b.type='button';b.onclick=fn;return b};
+const emoji=['👍','❤️','😂','😮','😢','🙏','🔥','🎉','😀','😊','😍','😎','🤔','👋','✅','💯','🤣','😅','😁','😭','😤','😴','🥳','🤩','🫡','🤝','👀','💪','🙌','👏','✌️','🤞','👑','💙','💚','💜','🖤','✨','⭐','⚡','💥','🎵','🎧','🎮','💻','📱','📷','📞','🎬','📁','📌','📚','🌍','🌈','☀️','🌙','☕','🍔','🍕','🚀','🏍️','🚗','⚽','🏆'];
+let dashboardEpoch=0,accountCursor=0,accountQuery='';
+let contactSignature='',draftKey='',draftId='',olderCursor=null,olderMessages=[],selecting=false,selected=new Set(),lastTyping=0,recordedFile=null,recorder=null,recordStream=null,recordParts=[],ringTimer=null,ringContext=null,frontCamera=true;
+let me=null,peer=null,contacts=[],messages=[],reply=null,register=false,polling=false,timer=null,signature='',notifySeen=new Map(),initialContacts=false,modalURL=null,call=null,pc=null,stream=null,signalCursor=0,pendingICE=[],callBusy=false,offered=false,callPoll=false,callEpoch=0;
+let authEpoch=0;
+let noticeTimer=null;const notice=t=>{clearTimeout(noticeTimer);$('notice').textContent=t||'';if(t)noticeTimer=setTimeout(()=>{$('notice').textContent=''},7000)};
+async function api(path,opts={}){const headers=new Headers(opts.headers||{});headers.set('X-NetPro','1');if(opts.body&&!(opts.body instanceof FormData))headers.set('Content-Type','application/json');const r=await fetch('/api/'+path,{...opts,headers,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(path==='ai/chat'?50000:30000)});if(!r.ok){let s='HTTP '+r.status;try{s=(await r.json()).error||s}catch{}const e=Error(s);e.status=r.status;throw e}return r.json()}
+const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
+function friendlyError(e,fallback='Terjadi kendala. Silakan coba lagi.'){const status=e?.status;if(status===401)return 'Sesi berakhir. Silakan masuk kembali.';if(status===403)return 'Aksi ini tidak diizinkan untuk role Anda.';if(status===404)return 'Data tidak ditemukan atau sudah dipindahkan.';if(status===409)return 'Permintaan bertabrakan. Muat ulang lalu coba lagi.';if(status===413)return 'File terlalu besar untuk dikirim.';if(status===429)return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.';if(status>=500)return 'Server NetPro sedang sibuk. Coba lagi sebentar.';const raw=e?.name==='AbortError'||e?.message==='AbortError'?'AbortError':e?.message||'';if(raw==='Failed to fetch'||raw==='Load failed')return 'Koneksi NetPro terputus. Coba lagi setelah jaringan stabil.';if(raw==='AbortError')return 'Permintaan terlalu lama. Silakan coba lagi.';return fallback}
+function report(e){notice(friendlyError(e))}
+function closeModal(){if($('modal').open)$('modal').close();if(modalURL){URL.revokeObjectURL(modalURL);modalURL=null}}
+$('modal-close').onclick=closeModal;$('modal').addEventListener('close',()=>{if($('modal').open)return;if(modalURL){URL.revokeObjectURL(modalURL);modalURL=null}$('modal-body').replaceChildren()});
+function modal(title,...children){closeModal();$('modal-title').textContent=title;$('modal-body').replaceChildren(...children);$('modal').showModal()}
+function field(label,value,max){const l=el('label',label),i=el('input');i.value=value||'';i.maxLength=max;l.append(i);return [l,i]}
+let callTimer=null,groupPollBusy=false;

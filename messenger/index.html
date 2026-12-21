@@ -6,4 +6,17 @@
 <nav id="mobile-nav" class="mobile-nav" aria-label="Navigasi Messenger" hidden><button id="mobile-chat" aria-label="Chat">◉<span>Chat</span></button><button id="mobile-updates" aria-label="Updates">◌<span>Updates</span></button><button id="mobile-calls" aria-label="Panggilan">⌕<span>Panggilan</span></button><button id="mobile-lms" aria-label="LMS">▤<span>LMS</span></button><button id="mobile-ai" aria-label="Ucok AI">✦<span>Ucok AI</span></button><button id="mobile-dashboard" aria-label="Dashboard">▦<span>Role</span></button></nav><p id="notice" role="status"></p></main>
 <dialog id="modal"><h2 id="modal-title"></h2><div id="modal-body"></div><button id="modal-close">Tutup</button></dialog>
 <dialog id="group-call-dialog"><h2 id="group-call-title">Panggilan grup</h2><p id="group-call-state"></p><div id="group-call-videos"></div><div class="actions"><button id="group-call-mute">Mute</button><button id="group-call-camera">Kamera</button><button id="group-call-leave">Keluar panggilan</button></div></dialog><dialog id="call-dialog"><h2 id="call-title">Panggilan</h2><p id="call-state" role="status"></p><div class="videos"><video id="local-video" autoplay muted playsinline></video><video id="remote-video" autoplay playsinline></video></div><div class="actions"><button id="accept" class="primary" hidden>Terima</button><button id="mute" hidden>Mute</button><button id="camera" hidden>Kamera</button><button id="fullscreen" hidden>Layar penuh</button><button id="switch-camera" hidden>Ganti kamera</button><button id="hangup">Tutup panggilan</button></div></dialog>
-<footer>NetPro · Aplikasi komunikasi nyata untuk pembelajaran, tanpa end-to-end encryption. File maksimum 10 MiB. Notifikasi memerlukan izin browser; push didukung pada perangkat yang kompatibel.</footer><script src="/app.js?v=login-message" defer></script></body></html>
+<footer>NetPro · Aplikasi komunikasi nyata untuk pembelajaran, tanpa end-to-end encryption. File maksimum 10 MiB. Notifikasi memerlukan izin browser; push didukung pada perangkat yang kompatibel.</footer>
+<script src="/client/core/runtime.js?v=modular-1" defer></script>
+<script src="/client/features/auth.js?v=modular-1" defer></script>
+<script src="/client/features/contacts.js?v=modular-1" defer></script>
+<script src="/client/features/private-chat.js?v=modular-1" defer></script>
+<script src="/client/features/private-calls.js?v=modular-1" defer></script>
+<script src="/client/features/dashboard.js?v=modular-1" defer></script>
+<script src="/client/features/media.js?v=modular-1" defer></script>
+<script src="/client/features/group-chat.js?v=modular-1" defer></script>
+<script src="/client/core/navigation.js?v=modular-1" defer></script>
+<script src="/client/features/group-calls.js?v=modular-1" defer></script>
+<script src="/client/diagnostics/turn.js?v=modular-1" defer></script>
+<script src="/client/bootstrap.js?v=modular-1" defer></script>
+</body></html>
