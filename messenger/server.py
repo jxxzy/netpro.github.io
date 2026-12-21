@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS hidden(user INTEGER REFERENCES users(id),message INTE
 CREATE TABLE IF NOT EXISTS reads(user INTEGER REFERENCES users(id),peer INTEGER REFERENCES users(id),last_id INTEGER NOT NULL,PRIMARY KEY(user,peer));
 CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,caller INTEGER REFERENCES users(id),callee INTEGER REFERENCES users(id),kind TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS signals(id INTEGER PRIMARY KEY AUTOINCREMENT,call TEXT REFERENCES calls(id),sender INTEGER REFERENCES users(id),payload TEXT NOT NULL,created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS e2ee_keys(user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,public_key TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
 """
 def conn():
     c=sqlite3.connect(DB,timeout=15)
@@ -253,6 +254,28 @@ def logout():
 @app.get("/api/me")
 @auth
 def me(): return jsonify(user=self_info(user(g.uid)))
+@app.post("/api/e2ee/identity")
+@auth
+def e2ee_identity():
+    key=body().get("public_key")
+    try:
+        parsed=json.loads(key) if isinstance(key,str) else key
+    except (TypeError,ValueError):
+        parsed=None
+    if not isinstance(parsed,dict) or parsed.get("kty")!="EC" or parsed.get("crv")!="P-256" or not all(isinstance(parsed.get(k),str) and re.fullmatch(r"[A-Za-z0-9_-]{40,100}",parsed[k]) for k in ("x","y")):
+        return fail("Kunci E2EE tidak valid")
+    canonical=json.dumps({"kty":"EC","crv":"P-256","x":parsed["x"],"y":parsed["y"]},separators=(",",":"),sort_keys=True)
+    t=now();db().execute("INSERT INTO e2ee_keys(user,public_key,created,updated) VALUES(?,?,?,?) ON CONFLICT(user) DO UPDATE SET public_key=excluded.public_key,updated=excluded.updated",(g.uid,canonical,t,t));db().commit()
+    return jsonify(ok=True)
+
+@app.get("/api/e2ee/key/<int:uid>")
+@auth
+def e2ee_key(uid):
+    active_peer(uid)
+    row=db().execute("SELECT public_key,updated FROM e2ee_keys WHERE user=?",(uid,)).fetchone()
+    if not row:return fail("Kunci E2EE kontak belum tersedia",404)
+    return jsonify(user=uid,public_key=json.loads(row["public_key"]),updated=row["updated"])
+
 @app.post("/api/profile")
 @auth
 def profile():
@@ -278,7 +301,7 @@ def contacts():
     uid=g.uid
     rows=db().execute("""SELECT u.*,EXISTS(SELECT 1 FROM contacts c WHERE c.owner=? AND c.peer=u.id) saved,
       (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=? AND m.deleted=0 AND m.id>COALESCE((SELECT last_id FROM reads WHERE user=? AND peer=u.id),0) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=m.id)) unread,
-      m.created latest_at,CASE WHEN m.deleted=1 THEN 'Pesan dihapus' WHEN m.once=1 THEN 'Pesan sekali lihat' WHEN m.kind='file' THEN 'Lampiran: '||m.filename WHEN m.kind='contact' THEN 'Kontak dibagikan' ELSE substr(m.text,1,120) END preview
+      m.created latest_at,CASE WHEN m.deleted=1 THEN 'Pesan dihapus' WHEN m.once=1 THEN 'Pesan sekali lihat' WHEN m.kind='file' THEN 'Lampiran: '||m.filename WHEN m.kind='contact' THEN 'Kontak dibagikan' WHEN m.text LIKE 'NP-E2EE1:%' THEN 'Pesan terenkripsi' ELSE substr(m.text,1,120) END preview
       FROM users u LEFT JOIN messages m ON m.id=(SELECT MAX(x.id) FROM messages x WHERE ((x.sender=u.id AND x.recipient=?) OR (x.sender=? AND x.recipient=u.id)) AND NOT EXISTS(SELECT 1 FROM hidden h WHERE h.user=? AND h.message=x.id))
       WHERE u.id!=? AND (u.id IN(SELECT peer FROM contacts WHERE owner=?) OR m.id IS NOT NULL)
       ORDER BY COALESCE(m.created,0) DESC,COALESCE(m.id,0) DESC,u.name LIMIT 150""",(uid,uid,uid,uid,uid,uid,uid,uid,uid)).fetchall()
@@ -405,7 +428,7 @@ def send():
     if previous:
         if previous["recipient"]!=peer:return fail("Request ID konflik",409)
         return jsonify(message=present(get_message(previous["id"]))),200
-    text=txt(x.get("text",""),4000);kind="text";name=mime=digest="";data=None
+    text=txt(x.get("text",""),8000);kind="text";name=mime=digest="";data=None
     once=x.get("once") in (True,"true","1",1)
     reply=integer(x.get("reply")) if x.get("reply") else None
     if reply:

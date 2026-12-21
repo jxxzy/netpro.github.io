@@ -100,6 +100,38 @@ def install(app,auth,fail,body,rate,db,db_path,now):
         finally:
             if work:work.cleanup()
             LOCK.release()
+
+    @app.post("/api/admin/backup/self-test")
+    @auth
+    def backup_self_test():
+        """Run an encrypted export + isolated restore against the live DB without replacing it."""
+        if g.role!="superadmin":return fail("Akses superadmin diperlukan",403)
+        if not rate("backup-self-test:"+str(g.uid),2,900):return fail("Batas uji backup",429)
+        x=body();password=x.get("password");phrase=x.get("passphrase")
+        if not isinstance(password,str) or len(password)>128 or not isinstance(phrase,str) or not 16<=len(phrase)<=256 or phrase==password:
+            return fail("Gunakan passphrase backup unik minimal 16 karakter")
+        current=db().execute("SELECT password,role,suspended FROM users WHERE id=?",(g.uid,)).fetchone()
+        if not current or current["role"]!="superadmin" or current["suspended"] or not check_password_hash(current["password"],password):
+            return fail("Otorisasi backup ditolak",403)
+        if not LOCK.acquire(False):return fail("Uji backup sedang berjalan",409)
+        try:
+            if shutil.disk_usage(tempfile.gettempdir()).free<2*Path(db_path).stat().st_size+32*1024*1024:
+                return fail("Ruang sementara tidak cukup",507)
+            with tempfile.TemporaryDirectory(prefix="netpro-backup-self-test-") as folder:
+                root=Path(folder);plain=root/"snapshot.sqlite3";encrypted=root/"snapshot.npb";restored=root/"restored.sqlite3"
+                snapshot(db_path,plain);encrypt(plain,encrypted,phrase);plain.unlink()
+                restore(encrypted,restored,phrase);verify_db(restored)
+                with sqlite3.connect(restored) as check:
+                    users=check.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                    messages=check.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+                    sessions=check.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+                db().execute("INSERT INTO moderation_audit(actor,target,action,detail,created) VALUES(?,?,?,?,?)",(g.uid,g.uid,"backup_self_test","Encrypted export and isolated restore verified",now()));db().commit()
+                return jsonify(export="pass",restore="pass",integrity="ok",users=users,messages=messages,sessions_in_snapshot=sessions)
+        except Exception:
+            return fail("Uji backup/restore gagal; database asli tidak diubah",503)
+        finally:
+            LOCK.release()
+
 if __name__=="__main__":
     import argparse
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("backup");parser.add_argument("new_database")
