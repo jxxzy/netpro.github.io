@@ -48,6 +48,6 @@ async function openMessengerView(){
 }
 $('dashboard').onclick=()=>{accountCursor=0;openDashboard().catch(report)};
 $('dashboard-refresh').onclick=()=>openDashboard().catch(report);
-$('messenger-mode').onclick=()=>($('dashboard-panel').hidden?openMessengerView():openDashboard()).catch(report);
+$('messenger-mode').onclick=()=>($('dashboard-panel').hidden?openDashboard():openMessengerView()).catch(report);
 
 
