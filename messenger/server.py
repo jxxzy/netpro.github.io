@@ -819,6 +819,31 @@ def admin_action(target):
         return jsonify(ok=True)
     except: c.rollback();raise
 
+@app.get("/api/admin/calls")
+@auth
+def admin_calls():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    expire_calls()
+    rows=db().execute("""SELECT c.id,c.kind,c.state,c.created,c.updated,a.username caller,b.username callee
+        FROM calls c JOIN users a ON a.id=c.caller JOIN users b ON b.id=c.callee
+        WHERE c.state IN ('ringing','accepted') ORDER BY c.updated DESC LIMIT 100""").fetchall()
+    return jsonify(calls=[dict(x) for x in rows])
+
+@app.post("/api/admin/calls/<call_id>/end")
+@auth
+def admin_end_call(call_id):
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    if not rate("admin-end-call:"+str(g.uid),20,60): return fail("Batas tindakan",429)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        row=c.execute("SELECT caller FROM calls WHERE id=? AND state IN ('ringing','accepted')",(call_id,)).fetchone()
+        if not row:
+            c.rollback();return fail("Panggilan tidak aktif",409)
+        c.execute("UPDATE calls SET state='ended',end_reason='cancelled',updated=? WHERE id=?",(now(),call_id))
+        audit(g.uid,row["caller"],"end_call","Panggilan dihentikan superadmin")
+        c.commit();return jsonify(ok=True)
+    except: c.rollback();raise
+
 @app.get("/api/admin/audit")
 @auth
 def admin_audit():
