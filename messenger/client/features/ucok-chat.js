@@ -17,10 +17,64 @@ function openUcokChat(topic=''){
  renderContacts();$('ai-text').focus();
  return Promise.resolve();
 }
+function appendAiInline(parent,text){
+ const value=String(text??'');
+ const token=/(`[^\`]*`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+ let last=0,match;
+ while((match=token.exec(value))){
+  if(match.index>last)parent.append(document.createTextNode(value.slice(last,match.index)));
+  const raw=match[0], node=raw.startsWith('`')?el('code',raw.slice(1,-1)):raw.startsWith('**')?el('strong',raw.slice(2,-2)):el('em',raw.slice(1,-1));
+  parent.append(node);last=match.index+raw.length;
+ }
+ if(last<value.length)parent.append(document.createTextNode(value.slice(last)));
+}
+function renderUcokAnswer(input){
+ const root=el('div',undefined,'ai-answer');
+ const text=String(input??'').replace(/\\n/g,'\n').replace(/\r\n?/g,'\n');
+ const lines=text.split('\n');let code=null,buffer=[],list=null,listType=null;
+ const flushParagraph=()=>{
+  if(!buffer.length)return;
+  const p=el('p');
+  buffer.forEach((line,index)=>{if(index)p.append(document.createElement('br'));appendAiInline(p,line)});
+  root.append(p);buffer=[];
+ };
+ const flushList=()=>{list=null;listType=null};
+ for(const line of lines){
+  if(/^\s*```/.test(line)){
+   flushParagraph();flushList();
+   if(code===null)code=[];else{const pre=el('pre'),node=el('code',code.join('\n'));pre.append(node);root.append(pre);code=null}
+   continue;
+  }
+  if(code!==null){code.push(line);continue}
+  const heading=line.match(/^\s*#{1,3}\s+(.+)$/);
+  if(heading){flushParagraph();flushList();const h=el('h3');appendAiInline(h,heading[1].trim());root.append(h);continue}
+  const ordered=line.match(/^\s*\d+[.)]\s+(.+)$/);
+  const bullet=line.match(/^\s*[-*•]\s+(.+)$/);
+  if(ordered||bullet){
+   flushParagraph();const kind=ordered?'ol':'ul';
+   if(!list||listType!==kind){flushList();list=el(kind);listType=kind;root.append(list)}
+   const li=el('li');appendAiInline(li,(ordered||bullet)[1].trim());list.append(li);continue;
+  }
+  if(!line.trim()){flushParagraph();flushList();continue}
+  buffer.push(line);
+ }
+ if(code!==null){const pre=el('pre'),node=el('code',code.join('\n'));pre.append(node);root.append(pre)}
+ flushParagraph();
+ if(!root.children.length)root.append(el('p','Belum ada isi jawaban.'));
+ return root;
+}
 function renderUcokMessages(){
  const dest=$('ai-messages');if(!dest)return;dest.replaceChildren();
  if(!aiHistory.length){const welcome=el('div',undefined,'ai-welcome');welcome.append(el('h3','Halo, aku Ucok'),el('p','Tanyakan materi Network Programming seperti kamu mengirim pesan ke teman. Aku bisa membantu menjelaskan konsep, latihan, dan materi LMS.'),el('small','Ucok adalah asisten belajar NetPro. Jangan kirim password, token, atau data rahasia.'));dest.append(welcome);return}
- for(const item of aiHistory){const own=item.role==='user',bubble=el('article',undefined,'bubble ai-bubble'+(own?' own':''));bubble.append(el('small',own?'Anda':'Ucok AI'));const body=el('pre',item.text||'');bubble.append(body);for(const source of item.sources||[]){const link=el('a','Materi: '+source);link.className='ai-source';link.href='/lms/'+source;bubble.append(link)}dest.append(bubble)}
+ for(const item of aiHistory){
+  const own=item.role==='user',bubble=el('article',undefined,'bubble ai-bubble'+(own?' own':''));
+  bubble.append(el('small',own?'Anda':'Ucok AI'),renderUcokAnswer(item.text||''));
+  for(const source of item.sources||[]){
+   const safePath=String(source).split('/').filter(Boolean).map(part=>encodeURIComponent(part)).join('/');
+   const link=el('a','Materi: '+String(source));link.className='ai-source';link.href='/lms/'+safePath;bubble.append(link);
+  }
+  dest.append(bubble);
+ }
  dest.scrollTop=dest.scrollHeight;
 }
 $('ai-options-toggle').onclick=()=>{const node=$('ai-options'),hidden=!node.hidden;node.hidden=hidden;$('ai-options-toggle').setAttribute('aria-expanded',String(!hidden))};
@@ -28,7 +82,7 @@ $('ai-new-chat').onclick=()=>{if(!aiHistory.length){renderUcokMessages();return}
 $('ai-help').onclick=()=>{$('ai-text').value='Jelaskan konsep subnetting dengan contoh sederhana';$('ai-text').focus()};
 $('ai-send-form').onsubmit=async e=>{
  e.preventDefault();const text=$('ai-text').value.trim();if(!text)return;
-  const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
+ const topic=$('ai-topic').value;aiHistory.push({role:'user',text,created:Date.now()});saveAiHistory();$('ai-text').value='';renderUcokMessages();
  const send=$('ai-send');send.disabled=true;$('ai-status').textContent='Sedang mengetik…';$('ai-consent-note').textContent='';
  try{const r=await post('ai/chat',{prompt:text,topic,model:'auto',consent:true});aiHistory.push({role:'assistant',text:r.answer,sources:r.sources||[],created:Date.now()});saveAiHistory();renderUcokMessages()}
  catch(e){$('ai-consent-note').textContent=friendlyError(e,'Ucok sedang mengalami kendala. Coba lagi.')}
