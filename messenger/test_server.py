@@ -36,6 +36,19 @@ class DriveOAuthBackoffTest(unittest.TestCase):
             self.assertEqual(storage.access(),"test-access")
             self.assertEqual(post.call_count,2)
 
+class HealthStatusTest(unittest.TestCase):
+    def test_liveness_is_not_mistaken_for_production_acceptance(self):
+        client=app.test_client()
+        health=client.get("/health")
+        self.assertEqual(health.status_code,200)
+        self.assertTrue(health.json["ok"])
+        self.assertTrue(health.json["ready"])
+        self.assertFalse(health.json["acceptance_ready"])
+        self.assertIn("storage:not_google_drive",health.json["blockers"])
+        readiness=client.get("/ready")
+        self.assertEqual(readiness.status_code,503)
+        self.assertFalse(readiness.json["acceptance_ready"])
+
 class MessengerTest(unittest.TestCase):
     def setUp(self):
         self.a=app.test_client()
@@ -404,3 +417,4 @@ class MessengerTest(unittest.TestCase):
                 if v is None: os.environ.pop(k,None)
                 else: os.environ[k]=v
 if __name__=="__main__": unittest.main()
+
