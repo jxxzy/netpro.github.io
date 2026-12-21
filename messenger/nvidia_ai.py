@@ -15,6 +15,8 @@ FALLBACKS=("meta/llama-3.3-70b-instruct","mistralai/mistral-small-24b-instruct",
 MODEL_ID=re.compile(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")
 CATALOG={"ids":[],"checked":0}
 CATALOG_LOCK=threading.Lock()
+MODEL_POOL_LOCK=threading.Lock()
+MODEL_POOL_CURSOR=0
 def refresh_catalog():
     if not configured():return
     with CATALOG_LOCK:
@@ -56,6 +58,8 @@ def status():
         "probe":public_probe(),
         "ready":configured() and probe_state=="pass",
         "daily_limit":daily_limit(),
+        "model_pool_size":len(models()),
+        "multimodal_pool_size":len(multimodal_models()),
         "media":{
             "enabled":configured(),
             "max_bytes":MEDIA_MAX_BYTES,
@@ -92,6 +96,17 @@ def multimodal_models():
         capable=[m for m in available if re.search(r"omni|vision|vlm|audio|video|multimodal",m,re.I)]
         return list(dict.fromkeys([m for m in preferred if m in available]+capable))[:40] or preferred[:1]
     return preferred
+def max_fallbacks():
+    try:return max(1,min(int(os.environ.get("NETPRO_NVIDIA_MAX_FALLBACKS","6")),12))
+    except (TypeError,ValueError):return 6
+def rotate_pool(pool):
+    global MODEL_POOL_CURSOR
+    pool=list(dict.fromkeys(x for x in pool if isinstance(x,str) and MODEL_ID.fullmatch(x)))
+    if len(pool)<2:return pool
+    with MODEL_POOL_LOCK:
+        start=MODEL_POOL_CURSOR%len(pool)
+        MODEL_POOL_CURSOR+=1
+    return pool[start:]+pool[:start]
 def parse_media(raw):
     if raw is None:return None
     if not isinstance(raw,dict):raise ValueError("Format media tidak valid")
@@ -115,16 +130,19 @@ def complete(messages,max_tokens=1600,selected=None,media=False):
         return answer[:20000],200
     finally:res.close()
 def complete_multi(messages,max_tokens=1600,selected=None,candidates=None,media=False):
-    candidates=[selected] if selected else list(candidates or models())[:4]
-    if not selected and PROBE.get("model") in candidates:
-        candidates.remove(PROBE["model"]);candidates.insert(0,PROBE["model"])
+    # An explicit model is honored; automatic mode rotates across the discovered
+    # NVIDIA catalog and tries a bounded number of alternatives.
+    pool=[selected] if selected else rotate_pool(candidates or (multimodal_models() if media else models()))
+    pool=pool[:max_fallbacks()]
     code=None
-    for candidate in candidates:
+    for candidate in pool:
         try:
             answer,code=complete(messages,max_tokens,candidate,media=media)
             if code==200 and answer:return answer,code,candidate
             print("NETPRO NVIDIA model "+candidate+" HTTP "+str(code),flush=True)
-            if code in (401,403,429):break
+            # Auth failures are account-wide and retrying other model IDs cannot
+            # help. Rate limits and transient provider failures may be model-specific.
+            if code in (401,403):break
         except (requests.RequestException,KeyError,IndexError,TypeError,ValueError) as exc:
             print("NETPRO NVIDIA request error: "+type(exc).__name__,flush=True)
             code=None
