@@ -55,7 +55,7 @@ class NvidiaProbeRetryTest(unittest.TestCase):
         from messenger import nvidia_ai
         nvidia_ai.PROBE.clear()
         nvidia_ai.PROBE.update(state="not_run",checked_at=None)
-        with patch.dict(os.environ,{"NETPRO_NVIDIA_API_KEY":"test-key"}),patch.object(nvidia_ai,"complete",side_effect=[(None,None),("OK",200)]) as complete,patch.object(nvidia_ai.time,"sleep") as sleep:
+        with patch.dict(os.environ,{"NETPRO_NVIDIA_API_KEY":"test-key"}),patch.object(nvidia_ai,"complete_multi",side_effect=[(None,None,None),("OK",200,nvidia_ai.model())]) as complete,patch.object(nvidia_ai.time,"sleep") as sleep:
             nvidia_ai.probe(attempts=3,delay=0)
         self.assertEqual(nvidia_ai.PROBE["state"],"pass")
         self.assertEqual(nvidia_ai.PROBE["http"],200)
