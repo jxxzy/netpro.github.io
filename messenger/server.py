@@ -505,11 +505,17 @@ _turn_auth_failures={} # provider configuration fingerprint -> (retry time, HTTP
 _turn_cache_lock=threading.Lock()
 
 def turn_runtime_failure():
+    key=os.environ.get("CLOUDFLARE_TURN_KEY_ID","").strip()
+    token=os.environ.get("CLOUDFLARE_TURN_API_TOKEN","").strip()
+    if not key or not token:
+        return False
+    config_key=(key,hashlib.sha256(token.encode()).hexdigest())
     with _turn_cache_lock:
-        current=time.monotonic()
-        return any(
-            isinstance(value,tuple) and len(value)>=1 and value[0]>current
-            for value in _turn_auth_failures.values()
+        failure=_turn_auth_failures.get(config_key)
+        return (
+            isinstance(failure,tuple)
+            and len(failure)>=1
+            and failure[0]>time.monotonic()
         )
 
 @app.get("/api/ice")
