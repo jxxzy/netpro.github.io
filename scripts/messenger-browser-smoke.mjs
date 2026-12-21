@@ -90,6 +90,7 @@ try{
   assert.equal(await page.locator('#ai-conversation h2').innerText(),'Ucok AI');
   assert.equal(await page.locator('#ai-text').isVisible(),true);
   assert.equal(await page.locator('#ai-consent').count(),0);
+  assert.equal(await page.locator('#notice').innerText(),'');
   await page.locator('#mobile-chat').click();
   await page.locator('#private-list').waitFor({state:'visible'});
   await page.locator('[data-inbox-filter="private"]').click();

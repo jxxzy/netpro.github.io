@@ -5,7 +5,7 @@ function loadAiHistory(){try{const raw=aiKey()&&localStorage.getItem(aiKey());ai
 function saveAiHistory(){try{const key=aiKey();if(key)localStorage.setItem(key,JSON.stringify(aiHistory.slice(-100)))}catch{}}
 function closeUcokChat(keepFocus=false){aiChatActive=false;const node=$('ai-conversation');if(node)node.hidden=true;if(!keepFocus&&typeof renderContacts==='function')renderContacts()}
 function openUcokChat(topic=''){
- if(!me)return;
+ if(!me)return Promise.resolve();
  aiChatActive=true;
  if(typeof resetGroup==='function')resetGroup(false);
  peer=null;messages=[];signature='';dashboardEpoch++;
@@ -15,6 +15,7 @@ function openUcokChat(topic=''){
  loadAiHistory();renderUcokMessages();
  if(topic)$('ai-topic').value=topic;
  renderContacts();$('ai-text').focus();
+ return Promise.resolve();
 }
 function renderUcokMessages(){
  const dest=$('ai-messages');if(!dest)return;dest.replaceChildren();
