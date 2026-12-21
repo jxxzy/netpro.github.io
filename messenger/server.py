@@ -86,7 +86,12 @@ def close(_):
     if "db" in g: g.db.close()
 def now(): return int(time.time())
 def token_hash(t): return hashlib.sha256(t.encode()).hexdigest()
-def fail(msg,code=400): return jsonify(error=msg),code
+def fail(msg,code=400,retry_after=None):
+    payload={"error":msg}
+    if retry_after is not None:payload["retry_after"]=int(retry_after)
+    res=make_response(jsonify(payload),code)
+    if retry_after is not None:res.headers["Retry-After"]=str(int(retry_after))
+    return res
 def body():
     x=request.get_json(silent=True)
     if not isinstance(x,dict): raise ValueError("JSON tidak valid")
@@ -159,7 +164,7 @@ def headers(res):
     return res
 RATES=defaultdict(deque)
 RL=threading.Lock()
-def rate(key,limit,window):
+def rate(key,limit,window,consume=True):
     with RL:
         t=time.monotonic()
         if len(RATES)>10000:
@@ -168,8 +173,9 @@ def rate(key,limit,window):
             if len(RATES)>10000 and key not in RATES: return False
         q=RATES[key]
         while q and q[0]<t-window: q.popleft()
-        if len(q)>=limit: return False
-        q.append(t);return True
+        if len(q)>=limit:return False
+        if consume:q.append(t)
+        return True
 def login_response(i):
     t=secrets.token_urlsafe(32)
     db().execute("DELETE FROM sessions WHERE expires<=?",(now(),))
