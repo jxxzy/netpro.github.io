@@ -166,10 +166,55 @@ def home(): return send_file(ROOT/"index.html")
 def js(): return send_file(ROOT/"app.js",mimetype="text/javascript")
 @app.get("/style.css")
 def css(): return send_file(ROOT/"style.css",mimetype="text/css")
+def service_status():
+    drive=DRIVE.status()
+    tcp=bool(TCP.stats()["online"])
+    ftp=bool(FTP.ready)
+    turn=bool(turn_configured())
+    ai_config=bool(ai_configured())
+    ai_probe=ai_status()["probe"]
+    core_blockers=[]
+    if not tcp: core_blockers.append("tcp:offline")
+    if not ftp: core_blockers.append("ftp:not_ready")
+    if drive["mode"]=="drive_blocked":
+        core_blockers.append("storage:"+str(drive["reason"] or "verification_failed"))
+    acceptance_blockers=list(core_blockers)
+    if drive["mode"]!="google_drive":
+        acceptance_blockers.append("storage:not_google_drive")
+    elif drive["reason"]!="verified" or drive["probe"].get("state")!="pass":
+        acceptance_blockers.append("storage:roundtrip_unverified")
+    if not turn: acceptance_blockers.append("turn:not_configured")
+    if ai_config and ai_probe.get("state")!="pass":
+        acceptance_blockers.append("nvidia_ai:probe_failed")
+    return dict(
+        ok=tcp and ftp,
+        ready=tcp and ftp and drive["mode"]!="drive_blocked",
+        acceptance_ready=not acceptance_blockers,
+        degraded=bool(core_blockers),
+        blockers=acceptance_blockers,
+        storage=drive["mode"],
+        drive_check=drive["reason"],
+        storage_probe=drive["probe"],
+        tcp=tcp,
+        ftp=ftp,
+        dashboards=True,
+        groups=True,
+        group_calls=True,
+        lms=True,
+        turn_configured=turn,
+        nvidia_ai_configured=ai_config,
+        nvidia_ai_probe=ai_probe,
+        release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
+    )
 @app.get("/health")
 def health():
     with conn() as c: c.execute("SELECT 1").fetchone()
-    return jsonify(ok=True,storage=DRIVE.status()["mode"],drive_check=DRIVE.status()["reason"],storage_probe=DRIVE.status()["probe"],tcp=TCP.stats()["online"],ftp=FTP.ready,dashboards=True,groups=True,group_calls=True,lms=True,turn_configured=turn_configured(),nvidia_ai_configured=ai_configured(),nvidia_ai_probe=ai_status()['probe'],release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"))
+    return jsonify(**service_status())
+@app.get("/ready")
+def ready():
+    with conn() as c: c.execute("SELECT 1").fetchone()
+    status=service_status()
+    return jsonify(**status),(200 if status["acceptance_ready"] else 503)
 @app.post("/api/register")
 def register():
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
@@ -891,3 +936,4 @@ if __name__=="__main__":
     if ai_configured():threading.Thread(target=ai_probe,daemon=True).start()
     from waitress import serve
     serve(app,host="0.0.0.0",port=int(os.environ.get("PORT","8080")),threads=8,max_request_body_size=MAX+1024*1024)
+
