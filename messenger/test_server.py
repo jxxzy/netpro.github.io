@@ -327,6 +327,12 @@ class MessengerTest(unittest.TestCase):
             self.assertFalse(self.a.get("/api/ai/status").json["configured"])
             self.assertEqual(self.a.post("/api/ai/chat",json={"prompt":"Apa TCP?"},headers=H).status_code,503)
         response=Mock();response.status_code=200;response.json.return_value={"choices":[{"message":{"content":"TCP merupakan protokol transport."}}]}
+        # Legacy releases counted failed provider attempts. A full legacy row must
+        # not block a first request after the success-only ledger migration.
+        from messenger.nvidia_ai import daily_limit
+        from messenger.server import now
+        with conn() as c:
+            c.execute("INSERT OR REPLACE INTO nvidia_usage(day,uid,count) VALUES(?,?,?)",(now()//86400,self.aid,daily_limit()))
         with patch.dict(os.environ,{"NETPRO_NVIDIA_API_KEY":"test-only"}),patch("messenger.nvidia_ai.requests.post",return_value=response) as mocked:
             self.assertIn("TCP",self.post(self.a,"ai/chat",{"prompt":"Apa TCP?","topic":"pertemuan-01"})["answer"])
             self.assertEqual(mocked.call_args.args[0],"https://integrate.api.nvidia.com/v1/chat/completions")
