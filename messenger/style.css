@@ -17,3 +17,73 @@ header{background:#14343f;min-height:58px}.brand-lockup{display:flex;align-items
 
 /* Accessible role-aware dashboard */
 .dash-welcome{padding:24px;border-radius:18px;background:#14343f;color:#fff;margin-bottom:16px}.dash-welcome small{color:#a7e5da;font-weight:700}.dash-welcome h2{font-size:clamp(22px,3vw,32px);margin:8px 0}.dash-welcome p{margin:0;color:#e2f3f1}.dash-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.dash-nav button{min-height:44px;background:var(--soft);border-color:transparent}.dash-block{scroll-margin-top:16px;padding:clamp(14px,2vw,24px);border-radius:18px}.dash-card{padding:16px;border-radius:14px}.dash-card strong{font-size:clamp(18px,2vw,25px);overflow-wrap:anywhere}.dash-user .actions button,.dash-block .actions button,.dash-search button{min-height:44px}.dash-user{gap:14px}.dash-search input{min-height:44px}.dash-head button{min-height:44px}#dashboard-content[data-role=superadmin] .dash-welcome{background:#23365d}#dashboard-content[data-role=admin] .dash-welcome{background:#21504b}button:hover:not(:disabled){border-color:var(--accent)}@media(max-width:730px){.dash-nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:8px}.dash-nav button{flex:none;white-space:nowrap}.dash-welcome{padding:18px}.dash-card{padding:12px}.dash-user .actions{width:100%}.dash-user .actions button{flex:1}.app-nav button{min-height:44px}.dashboard-panel{overflow-x:hidden}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Shared role dashboard and messenger accessibility refinements. */
+:root{color-scheme:light}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark}}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:disabled{opacity:.65;cursor:not-allowed}
+.app-nav button,.account-tools button,.chat-tabs button,.chat-header button,.compose button,.compose-tools button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.dash-nav button{color:var(--ink);font-weight:650}
+.dash-user>div,.dash-row,.dash-card,.dash-search input,.compose textarea{min-width:0;overflow-wrap:anywhere}
+.dash-user .actions,.dash-block .actions{max-width:100%;flex-wrap:wrap}
+.dash-user .actions button,.dash-block .actions button{white-space:normal;overflow-wrap:anywhere}
+#dashboard-content[data-role=superadmin] .dash-welcome{border-left:5px solid #a8b9ff}
+#dashboard-content[data-role=admin] .dash-welcome{border-left:5px solid #61d5c5}
+#dashboard-content[data-role=user] .dash-welcome{border-left:5px solid #a7e5da}
+@media(max-width:730px){
+ .dash-nav{flex-wrap:wrap;overflow:visible}
+ .dash-nav button{flex:1 1 120px;white-space:normal}
+ .dash-search input{width:100%}
+ .dash-user .actions button{flex:1 1 110px}
+ .account-tools button{font-size:12px;padding:8px}
+ .chat-header .actions{width:100%;flex-wrap:wrap}
+ .chat-header .actions button{flex:1 1 105px}
+ .compose-tools{flex-wrap:wrap}
+ .file-label input{max-width:100%}
+ dialog{max-width:calc(100vw - 24px);max-height:85dvh}
+}
+@media(max-width:360px){.dash-stats{grid-template-columns:minmax(0,1fr)}.app-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Original NetPro messenger shell: familiar workflow, independent visual language. */
+body{background:linear-gradient(180deg,#dceff0 0 96px,var(--bg) 96px);min-height:100vh}
+header{position:sticky;top:0;z-index:20;box-shadow:0 2px 12px #092f3a1c}
+#workspace{grid-template-columns:344px minmax(0,1fr);min-height:calc(100vh - 104px);box-shadow:0 10px 34px #17404b18}
+aside{background:var(--panel);padding:14px 12px}
+.identity{padding:8px 6px 14px;border-bottom:1px solid var(--line)}
+.identity .avatar{width:48px;height:48px;box-shadow:inset 0 0 0 3px var(--soft)}
+.role-pill{text-transform:capitalize;letter-spacing:.02em}
+.app-nav{padding:6px;background:var(--bg);border-radius:14px}
+.app-nav button{border-radius:10px;background:transparent}
+.app-nav button:hover,.app-nav button:focus-visible{background:var(--soft)}
+.account-tools{padding:6px 0}
+.account-tools button{flex:1 1 90px}
+#search-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:end;margin:12px 0}
+#search-form label{margin:0}
+#search-form button{min-height:44px}
+.chat{background:var(--panel)}
+#empty{max-width:480px;padding:48px 24px}
+#empty h1{font-size:clamp(24px,4vw,36px)}
+.chat-header{padding:14px 18px;min-height:72px}
+.chat-header>div:first-child{min-width:180px;flex:1}
+.chat-header .actions{justify-content:flex-end}
+#messages,#group-messages{height:calc(100vh - 330px);min-height:320px;padding:22px clamp(14px,4vw,56px)}
+.bubble{max-width:min(680px,88%);padding:11px 14px;border-radius:16px 16px 16px 5px}
+.bubble.own{border-radius:16px 16px 5px 16px}
+#send-form,#group-send-form{background:var(--panel);padding:12px 18px}
+.compose-tools{align-items:center}
+.compose textarea{min-height:46px}
+footer{max-width:1250px;margin:auto}
+@media(max-width:730px){
+ body{background:var(--bg)}
+ header{position:relative}
+ #workspace{display:block;min-height:calc(100vh - 70px);box-shadow:none;border-radius:12px}
+ aside{max-height:none;border-bottom:1px solid var(--line)}
+ .chat{min-height:70vh}
+ #messages,#group-messages{height:52dvh;min-height:250px;padding:16px 10px}
+ .chat-header{padding:12px 10px}
+ .chat-header .actions{justify-content:stretch}
+ #send-form,#group-send-form{padding:10px}
+ #search-form{grid-template-columns:minmax(0,1fr) auto}
+ footer{padding:12px 8px}
+}
