@@ -572,3 +572,26 @@ body:has(#workspace:not([hidden])) footer{padding-bottom:calc(82px + env(safe-ar
 @media (forced-colors:active){
   button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid Highlight;box-shadow:none}
 }
+
+
+/* Root-cause polish pass: AI, media, status and interaction feedback. */
+#ai-status{display:block;min-height:1.3em}
+#ai-consent-note{max-width:42ch;overflow-wrap:anywhere}
+.ai-failed{display:block;color:#a54b18;font-weight:700}
+.ai-retry{min-width:112px}
+.ai-media-label{position:relative;display:inline-flex;align-items:center;overflow:hidden}
+.ai-media-label input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;min-height:44px}
+.ai-media-label:focus-within{outline:3px solid var(--ui-focus);outline-offset:2px;box-shadow:var(--ui-focus-ring)}
+#ai-media-preview{display:flex;gap:10px;align-items:center;max-width:100%;overflow:hidden}
+#ai-media-preview img,#ai-media-preview video{max-width:min(260px,100%);max-height:180px;border-radius:14px;object-fit:contain}
+#ai-media-preview audio{max-width:min(360px,100%)}
+#results{max-height:240px;overflow:auto;overscroll-behavior:contain}
+#search-form button[aria-busy=true]{min-width:78px}
+.story-row,.story-own{min-width:0}
+.story-row .story-caption{overflow-wrap:anywhere}
+#modal-title{overflow-wrap:anywhere}
+#modal-close{min-height:44px}
+@media(max-width:730px){
+ #ai-media-preview img,#ai-media-preview video{max-height:140px}
+ #ai-consent-note{max-width:24ch}
+}
