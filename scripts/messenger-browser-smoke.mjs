@@ -174,6 +174,29 @@ try{
   });
   assert.ok(bubbleLayout.right<=bubbleLayout.viewport);
   assert.ok(bubbleLayout.scrollWidth<=bubbleLayout.viewport);
+  const mobileHeaderContract=await page.evaluate(()=>{
+    const read=(selector,ids)=>{
+      const root=document.querySelector(selector);
+      const buttons=ids.map(id=>document.querySelector(id));
+      return {
+        layout:root?getComputedStyle(root).display:'missing',
+        minHeight:root?parseFloat(getComputedStyle(root).minHeight):0,
+        buttons:buttons.map(node=>node?{
+          minHeight:parseFloat(getComputedStyle(node).minHeight),
+          width:parseFloat(getComputedStyle(node).width),
+          fontSize:getComputedStyle(node).fontSize
+        }:null)
+      };
+    };
+    return {
+      group:read('#group-conversation .chat-header',['#group-audio-call','#group-video-call','#group-details','#group-find','#group-clear']),
+      ai:read('#ai-conversation .ai-chat-header',['#ai-new-chat','#ai-options-toggle'])
+    };
+  });
+  assert.equal(mobileHeaderContract.group.layout,'grid');
+  assert.ok(mobileHeaderContract.group.minHeight>=112);
+  assert.ok(mobileHeaderContract.group.buttons.every(button=>button&&button.minHeight>=44&&button.width>=44&&button.fontSize==='0px'));
+  assert.ok(mobileHeaderContract.ai.buttons.every(button=>button&&button.minHeight>=44&&button.width>=44&&button.fontSize==='0px'));
   const composerLayout=await page.locator('#file').evaluate(input=>{
     const label=input.closest('.file-label');
     return {opacity:getComputedStyle(input).opacity,labelWidth:Math.round(label.getBoundingClientRect().width),viewport:window.innerWidth};

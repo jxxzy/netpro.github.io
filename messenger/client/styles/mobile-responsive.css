@@ -988,3 +988,78 @@ dialog#modal::backdrop {
     object-fit: cover;
   }
 }
+
+/* Final mobile header contract for every conversation surface. Private chat,
+   group chat and Ucok must not share semantic icon mappings or squeeze labels
+   into the title rail. */
+@media (max-width: 730px) {
+  #conversation .chat-header .actions button {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  #group-conversation .chat-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-height: 112px;
+    padding: 10px 10px 8px 64px;
+    align-items: start;
+  }
+
+  #group-conversation .chat-header > div:first-child {
+    min-width: 0;
+    width: 100%;
+  }
+
+  #group-conversation .chat-header h2 {
+    max-width: 100%;
+  }
+
+  #group-conversation .chat-header .actions {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+    gap: 5px;
+    padding: 0;
+  }
+
+  #group-conversation .chat-header .actions button {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 0;
+    line-height: 1;
+  }
+
+  #group-audio-call::after { content: "☎"; font-size: 18px; }
+  #group-video-call::after { content: "▣"; font-size: 17px; }
+  #group-details::after { content: "ⓘ"; font-size: 18px; }
+  #group-find::after { content: "⌕"; font-size: 21px; }
+  #group-clear::after { content: "⌫"; font-size: 20px; }
+
+  #ai-conversation .ai-chat-header {
+    padding-left: 96px;
+  }
+
+  #ai-conversation .ai-chat-header .actions {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  #ai-conversation .ai-chat-header .actions button {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  #ai-new-chat::after { content: "＋"; font-size: 22px; }
+  #ai-options-toggle::after { content: "⋯"; font-size: 22px; }
+}

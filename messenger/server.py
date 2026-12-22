@@ -166,7 +166,7 @@ def headers(res):
     res.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     if request.path.startswith("/lms/"):
         res.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-    if request.path.startswith("/api/"):
+    if request.path.startswith("/api/") or request.path in ("/health","/ready","/client/styles/mobile-responsive.css"):
         res.headers["Cache-Control"]="no-store"
     elif request.path in ("/","/app.js","/style.css","/manifest.webmanifest"):
         res.headers["Cache-Control"]="no-store, max-age=0, must-revalidate"

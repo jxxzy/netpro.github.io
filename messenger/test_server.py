@@ -42,12 +42,15 @@ class HealthStatusTest(unittest.TestCase):
         client=app.test_client()
         health=client.get("/health")
         self.assertEqual(health.status_code,200)
+        self.assertEqual(health.headers["Cache-Control"],"no-store")
         self.assertTrue(health.json["ok"])
         self.assertTrue(health.json["ready"])
         self.assertFalse(health.json["acceptance_ready"])
         self.assertIn("storage:not_google_drive",health.json["blockers"])
         readiness=client.get("/ready")
         self.assertEqual(readiness.status_code,503)
+        self.assertEqual(readiness.headers["Cache-Control"],"no-store")
+        self.assertEqual(client.get("/client/styles/mobile-responsive.css").headers["Cache-Control"],"no-store")
         self.assertFalse(readiness.json["acceptance_ready"])
 
 class NvidiaProbeRetryTest(unittest.TestCase):
