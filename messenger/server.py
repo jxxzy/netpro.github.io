@@ -76,6 +76,9 @@ with conn() as c:
         created INTEGER NOT NULL)""")
     c.execute("CREATE INDEX IF NOT EXISTS audit_actor ON moderation_audit(actor,id)")
     c.execute("CREATE TABLE IF NOT EXISTS deployment_provisioning (key TEXT PRIMARY KEY, created INTEGER NOT NULL)")
+    c.execute("CREATE TABLE IF NOT EXISTS system_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated INTEGER NOT NULL,updated_by INTEGER REFERENCES users(id))")
+    c.execute("INSERT OR IGNORE INTO system_settings VALUES('registration_enabled','1',?,NULL)",(int(time.time()),))
+    c.execute("INSERT OR IGNORE INTO system_settings VALUES('session_days','7',?,NULL)",(int(time.time()),))
     c.commit()
 DRIVE=DriveStorage(conn)
 def db():
@@ -86,6 +89,12 @@ def close(_):
     if "db" in g: g.db.close()
 def now(): return int(time.time())
 def token_hash(t): return hashlib.sha256(t.encode()).hexdigest()
+def system_setting(key,default=None):
+    row=db().execute("SELECT value FROM system_settings WHERE key=?",(key,)).fetchone()
+    return row["value"] if row else default
+def system_setting_int(key,default,minimum,maximum):
+    try:return max(minimum,min(int(system_setting(key,default)),maximum))
+    except (TypeError,ValueError):return default
 def fail(msg,code=400,retry_after=None):
     payload={"error":msg}
     if retry_after is not None:payload["retry_after"]=int(retry_after)
@@ -179,9 +188,10 @@ def rate(key,limit,window,consume=True):
 def login_response(i):
     t=secrets.token_urlsafe(32)
     db().execute("DELETE FROM sessions WHERE expires<=?",(now(),))
-    db().execute("INSERT INTO sessions VALUES(?,?,?)",(token_hash(t),i,now()+7*86400));db().commit()
+    days=system_setting_int("session_days",7,1,30);ttl=days*86400
+    db().execute("INSERT INTO sessions VALUES(?,?,?)",(token_hash(t),i,now()+ttl));db().commit()
     r=make_response(jsonify(user=self_info(user(i))))
-    r.set_cookie("np_session",t,max_age=7*86400,secure=SECURE,httponly=True,samesite="Strict",path="/")
+    r.set_cookie("np_session",t,max_age=ttl,secure=SECURE,httponly=True,samesite="Strict",path="/")
     return r
 @app.get("/")
 def home(): return send_file(ROOT/"index.html")
@@ -249,6 +259,7 @@ def ready():
     return jsonify(**status),(200 if status["acceptance_ready"] else 503)
 @app.post("/api/register")
 def register():
+    if system_setting("registration_enabled","1")!="1": return fail("Pendaftaran publik sedang ditutup",503)
     if not rate("register:"+str(request.remote_addr),10,3600): return fail("Batas pendaftaran tercapai",429)
     x=body();u=txt(x.get("username"),24).lower();n=txt(x.get("name"),60);p=x.get("password")
     if not re.fullmatch(r"[a-z0-9_]{3,24}",u) or not n or not isinstance(p,str) or not 8<=len(p)<=128:
@@ -1097,14 +1108,37 @@ def admin_config():
     drive=DRIVE.status();ai=ai_status()
     return jsonify(
         release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
-        runtime={"cookie_secure":SECURE,"session_days":7,"max_upload_bytes":MAX,
+        runtime={"cookie_secure":SECURE,"session_days":system_setting_int("session_days",7,1,30),"max_upload_bytes":MAX,
             "storage_quota_bytes":QUOTA,"max_group_members":50,"max_group_call_participants":4},
+        settings={"registration_enabled":system_setting("registration_enabled","1")=="1",
+            "session_days":system_setting_int("session_days",7,1,30)},
         policies={"direct_text_e2ee":True,"admin_private_content_access":False,
             "superadmin_investigation_read_only":True,"production_restore_in_place":False},
         services={"tcp":bool(TCP.stats()["online"]),"ftp":bool(FTP.ready),
             "drive_mode":drive["mode"],"drive_probe":drive["probe"]["state"],
             "turn":turn_configured(),"ai_configured":ai["configured"],
             "ai_ready":ai["ready"],"push":True})
+
+@app.post("/api/admin/config")
+@auth
+def admin_config_update():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    x=body();updates={}
+    if "registration_enabled" in x:
+        if type(x["registration_enabled"]) is not bool:return fail("Status registrasi tidak valid",400)
+        updates["registration_enabled"]="1" if x["registration_enabled"] else "0"
+    if "session_days" in x:
+        try:days=int(x["session_days"])
+        except (TypeError,ValueError):return fail("Durasi sesi tidak valid",400)
+        if not 1<=days<=30:return fail("Durasi sesi harus 1–30 hari",400)
+        updates["session_days"]=str(days)
+    if not updates:return fail("Tidak ada konfigurasi yang diubah",400)
+    c=db();c.execute("BEGIN IMMEDIATE")
+    try:
+        for key,value in updates.items():c.execute("UPDATE system_settings SET value=?,updated=?,updated_by=? WHERE key=?",(value,now(),g.uid,key))
+        audit(g.uid,g.uid,"config_update","; ".join(key+"="+value for key,value in updates.items()));c.commit()
+        return jsonify(ok=True,settings={"registration_enabled":system_setting("registration_enabled","1")=="1","session_days":system_setting_int("session_days",7,1,30)})
+    except: c.rollback();raise
 
 @app.get("/api/admin/sessions")
 @auth

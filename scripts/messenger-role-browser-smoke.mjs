@@ -104,6 +104,11 @@ try{
   assert.equal(await apiStatus(ownerPage,'/api/admin/config'),200);
   assert.equal(await apiStatus(ownerPage,'/api/admin/sessions'),200);
   assert.equal(await apiStatus(ownerPage,'/api/admin/audit/export'),200);
+  assert.equal(await apiStatus(ownerPage,'/api/admin/config','POST',{registration_enabled:false,session_days:14}),200);
+  const closedConfig=await ownerPage.evaluate(async()=>await (await fetch('/api/admin/config')).json());
+  assert.equal(closedConfig.settings.registration_enabled,false);
+  assert.equal(closedConfig.settings.session_days,14);
+  assert.equal(await apiStatus(ownerPage,'/api/admin/config','POST',{registration_enabled:true,session_days:7}),200);
 
   const adminRow=ownerPage.locator('.dash-user').filter({hasText:'@roleadminqa'});
   await adminRow.getByRole('button',{name:'Jadikan Admin',exact:true}).waitFor();

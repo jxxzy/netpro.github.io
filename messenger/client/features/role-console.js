@@ -43,6 +43,7 @@ async function mountRoleConsole(){
     'Release: '+x.release,
     'Cookie secure: '+(x.runtime.cookie_secure?'aktif':'nonaktif'),
     'Sesi: '+x.runtime.session_days+' hari',
+    'Registrasi publik: '+(x.settings.registration_enabled?'terbuka':'ditutup'),
     'Upload maksimum: '+fmtBytes(x.runtime.max_upload_bytes),
     'Kuota storage: '+fmtBytes(x.runtime.storage_quota_bytes),
     'Grup maksimum: '+x.runtime.max_group_members+' anggota',
@@ -53,8 +54,13 @@ async function mountRoleConsole(){
     'Privasi Admin: tidak dapat membaca isi DM/file',
     'Investigasi Superadmin: read-only'
   ].join('\n')}catch(error){configOutput.textContent=friendlyError(error);report(error)}};
+  const runtimeControls=el('div',undefined,'actions');
+  const toggleRegistration=async()=>{try{const current=await api('admin/config');await post('admin/config',{registration_enabled:!current.settings.registration_enabled});await renderConfig();notice(current.settings.registration_enabled?'Registrasi publik ditutup':'Registrasi publik dibuka')}catch(error){report(error)}};
+  const changeSessionDays=async()=>{const value=prompt('Durasi sesi login (1–30 hari)','7');if(value===null)return;try{const days=Number(value);if(!Number.isInteger(days)||days<1||days>30)return notice('Durasi sesi harus 1–30 hari');await post('admin/config',{session_days:days});await renderConfig();notice('Durasi sesi diperbarui')}catch(error){report(error)}};
+  runtimeControls.append(roleConsoleButton('Buka/tutup registrasi',toggleRegistration),roleConsoleButton('Ubah durasi sesi',changeSessionDays));
   const controls=el('div',undefined,'actions');controls.append(roleConsoleButton('Refresh konfigurasi',()=>renderConfig()),roleConsoleButton('Unduh audit CSV',async()=>{try{const response=await fetch('/api/admin/audit/export',{credentials:'same-origin',headers:{'X-NetPro':'1'},cache:'no-store'});if(!response.ok)throw Error('Ekspor audit gagal');const blob=await response.blob(),url=URL.createObjectURL(blob),link=el('a');link.href=url;link.download='netpro-audit.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notice('Audit CSV siap diunduh')}catch(error){report(error)}}));config.append(controls,configOutput);dest.append(config);await renderConfig();
 
+  config.append(runtimeControls);
   const sessions=roleConsoleBlock('Monitoring sesi aktif','Jumlah sesi aktif per akun. Token sesi tidak pernah ditampilkan.');
   const sessionList=el('div',undefined,'role-session-list');const refreshSessions=async()=>{try{const x=await api('admin/sessions');sessionList.replaceChildren();for(const item of x.sessions){const row=el('div',undefined,'dash-row');row.append(el('b',item.name+' (@'+item.username+')'),el('small',(ROLE_LABEL[item.role]||item.role)+' · '+item.sessions+' sesi aktif'+(item.suspended?' · nonaktif':'')));if(item.id!==me.id&&item.sessions)row.append(roleConsoleButton('Cabut sesi',async()=>{if(!confirm('Cabut semua sesi @'+item.username+'?'))return;try{await post('admin/users/'+item.id,{action:'revoke_sessions'});await refreshSessions();notice('Sesi akun dicabut')}catch(error){report(error)}}));sessionList.append(row)}if(!sessionList.children.length)sessionList.append(el('p','Tidak ada sesi aktif.','dash-muted'))}catch(error){sessionList.replaceChildren(el('p',friendlyError(error),'dash-muted'));report(error)}};
   sessions.append(roleConsoleButton('Refresh sesi',refreshSessions),sessionList);dest.append(sessions);await refreshSessions();
