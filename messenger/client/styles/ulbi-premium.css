@@ -598,3 +598,173 @@ body:has(#workspace:not([hidden])) footer{padding-bottom:calc(82px + env(safe-ar
 
 input[aria-invalid=true],textarea[aria-invalid=true],select[aria-invalid=true]{border-color:#b3261e!important;box-shadow:0 0 0 3px rgba(179,38,30,.18)!important}
 .settings-hero h2{margin:4px 0 8px;font-size:clamp(28px,4vw,46px)}
+
+/* Final mobile layout contract: one viewport, one scroll owner, no overlay. */
+:root{
+  --np-mobile-header-h:58px;
+  --np-mobile-nav-h:72px;
+}
+@media (max-width:730px){
+  html,body{
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    overflow-x:hidden;
+  }
+  body{padding-bottom:0}
+  header{
+    height:var(--np-mobile-header-h);
+    min-height:var(--np-mobile-header-h);
+    padding:10px 13px;
+  }
+  main{
+    width:100%;
+    max-width:none;
+    height:calc(100dvh - var(--np-mobile-header-h));
+    min-height:0;
+    padding:0 0 calc(var(--np-mobile-nav-h) + env(safe-area-inset-bottom));
+    overflow:hidden;
+  }
+  #workspace{
+    display:block;
+    width:100%;
+    height:100%;
+    min-height:0;
+    max-height:none;
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+    overflow:hidden;
+  }
+  #workspace aside{
+    width:100%;
+    height:100%;
+    min-height:0;
+    max-height:none;
+    overflow-y:auto;
+    overflow-x:hidden;
+    overscroll-behavior:contain;
+  }
+  #workspace .chat{
+    display:flex;
+    flex-direction:column;
+    width:100%;
+    height:100%;
+    min-height:0;
+    max-height:none;
+    overflow:hidden;
+  }
+  #workspace:not(.focus-chat):not(.dashboard-view) .chat{display:none}
+  #workspace:not(.focus-chat):not(.dashboard-view) aside{display:flex}
+  #workspace.focus-chat aside,
+  #workspace.dashboard-view aside{display:none}
+  #workspace.focus-chat .chat,
+  #workspace.dashboard-view .chat{display:flex;height:100%;min-height:0}
+  #conversation,
+  #group-conversation,
+  #ai-conversation{
+    display:flex;
+    flex:1 1 auto;
+    flex-direction:column;
+    width:100%;
+    height:100%;
+    min-height:0;
+    overflow:hidden;
+  }
+  #conversation[hidden],
+  #group-conversation[hidden],
+  #ai-conversation[hidden]{display:none!important}
+  #dashboard-panel{
+    flex:1 1 auto;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+    overscroll-behavior:contain;
+  }
+  .chat-header,
+  .chat-toolbar,
+  #bulk-tools,
+  #group-call-banner,
+  #reply-box,
+  #group-reply,
+  #send-form,
+  #group-send-form,
+  #ai-send-form{
+    flex:0 0 auto;
+    min-width:0;
+  }
+  #messages,
+  #group-messages,
+  #ai-messages{
+    flex:1 1 auto;
+    width:100%;
+    height:auto;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+    overscroll-behavior:contain;
+  }
+  #send-form,
+  #group-send-form,
+  #ai-send-form{
+    max-width:100%;
+    padding-bottom:max(10px,env(safe-area-inset-bottom));
+  }
+  .chat-toolbar,
+  .compose-tools,
+  .ai-compose-tools{
+    flex-wrap:nowrap;
+    max-width:100%;
+    overflow-x:auto;
+    overflow-y:hidden;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+  }
+  .chat-toolbar>*,
+  .compose-tools>*,
+  .ai-compose-tools>*{flex:0 0 auto}
+  .compose{
+    min-width:0;
+    width:100%;
+    align-items:flex-end;
+  }
+  .compose textarea{
+    min-width:0;
+    flex:1 1 auto;
+  }
+  .compose .primary{flex:0 0 auto}
+  #mobile-nav{
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    width:100%;
+    height:calc(var(--np-mobile-nav-h) + env(safe-area-inset-bottom));
+    min-height:var(--np-mobile-nav-h);
+    display:grid!important;
+    grid-template-columns:repeat(6,minmax(0,1fr));
+    gap:4px;
+    padding:6px 6px env(safe-area-inset-bottom);
+    z-index:200;
+    pointer-events:auto;
+    touch-action:manipulation;
+  }
+  #mobile-nav button{
+    width:100%;
+    min-width:0;
+    min-height:52px;
+    padding:6px 2px;
+    pointer-events:auto;
+    touch-action:manipulation;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #mobile-nav button span{
+    display:block;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  body:has(#workspace:not([hidden])) footer{display:none}
+}

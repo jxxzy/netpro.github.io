@@ -49,6 +49,22 @@ try{
   await page.locator('#mobile-nav').waitFor({state:'visible',timeout:5000});
   assert.equal(await page.locator('#mobile-nav').evaluate(element=>getComputedStyle(element).display),'grid');
   assert.equal(await page.locator('#connection-retry').isVisible(),false);
+  const mobileLayout=await page.locator('#workspace').evaluate(node=>{
+    const nav=document.querySelector('#mobile-nav');
+    const chat=node.querySelector('.chat');
+    return {
+      navPosition:nav?getComputedStyle(nav).position:'missing',
+      navZ:nav?Number(getComputedStyle(nav).zIndex):0,
+      workspaceOverflow:getComputedStyle(node).overflow,
+      chatDisplay:chat?getComputedStyle(chat).display:'missing',
+      viewportHeight:window.innerHeight,
+      workspaceHeight:Math.round(node.getBoundingClientRect().height)
+    };
+  });
+  assert.equal(mobileLayout.navPosition,'fixed');
+  assert.ok(mobileLayout.navZ>=200);
+  assert.equal(mobileLayout.workspaceOverflow,'hidden');
+  assert.ok(mobileLayout.workspaceHeight<=mobileLayout.viewportHeight-58);
 
   const closeModal=async()=>{
     if(await page.locator('#modal').isVisible()){
