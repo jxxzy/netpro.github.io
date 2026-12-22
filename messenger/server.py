@@ -11,6 +11,7 @@ from .nvidia_ai import install as install_ai, configured as ai_configured, statu
 from .push_service import Push
 from .backup import install as install_backup
 from .group_calls import install as install_group_calls, expire as expire_group_calls
+from .advanced import install as install_advanced, verify_totp_for_user
 from functools import wraps
 from flask import Flask, request, jsonify, g, send_file, send_from_directory, abort, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -128,6 +129,8 @@ def self_info(row):
 def active_peer(i):
     row=user(i)
     if row["suspended"]: raise ValueError("Akun tujuan dinonaktifkan")
+    if db().execute("SELECT 1 FROM blocks WHERE (blocker=? AND blocked=?) OR (blocker=? AND blocked=?)",(g.uid,i,i,g.uid)).fetchone():
+        raise ValueError("Interaksi dengan akun ini diblokir")
     return row
 def auth(fn):
     @wraps(fn)
@@ -139,6 +142,7 @@ def auth(fn):
         if row["suspended"]: return fail("Akun dinonaktifkan",401)
         g.uid=row["user_id"];g.role=row["role"]
         db().execute("UPDATE users SET seen=? WHERE id=? AND seen<?",(now(),g.uid,now()-8))
+        db().execute("UPDATE sessions SET last_seen=? WHERE token=?",(now(),token_hash(t)))
         db().commit()
         return fn(*a,**kw)
     return wrap
@@ -187,11 +191,14 @@ def rate(key,limit,window,consume=True):
         return True
 def login_response(i):
     t=secrets.token_urlsafe(32)
+    device_id=request.cookies.get("np_device") or secrets.token_urlsafe(18)
+    device_name=txt(request.headers.get("X-NetPro-Device","Web browser"),80)
     db().execute("DELETE FROM sessions WHERE expires<=?",(now(),))
     days=system_setting_int("session_days",7,1,30);ttl=days*86400
-    db().execute("INSERT INTO sessions VALUES(?,?,?)",(token_hash(t),i,now()+ttl));db().commit()
+    db().execute("INSERT INTO sessions(token,user_id,expires,device_id,device_name,created,last_seen) VALUES(?,?,?,?,?,?,?)",(token_hash(t),i,now()+ttl,device_id,device_name,now(),now()));db().commit()
     r=make_response(jsonify(user=self_info(user(i))))
     r.set_cookie("np_session",t,max_age=ttl,secure=SECURE,httponly=True,samesite="Strict",path="/")
+    r.set_cookie("np_device",device_id,max_age=31536000,secure=SECURE,httponly=True,samesite="Strict",path="/")
     return r
 @app.get("/")
 def home(): return send_file(ROOT/"index.html")
@@ -275,7 +282,23 @@ def login():
     row=db().execute("SELECT * FROM users WHERE username=?",(u,)).fetchone()
     if not row or not isinstance(p,str) or len(p)>128 or not check_password_hash(row["password"],p): return fail("Username atau password salah",401)
     if row["suspended"]: return fail("Akun dinonaktifkan",403)
+    second=db().execute("SELECT enabled FROM user_2fa WHERE uid=?",(row["id"],)).fetchone()
+    if second and second["enabled"]:
+        challenge=secrets.token_urlsafe(32)
+        db().execute("INSERT INTO login_challenges VALUES(?,?,?)",(challenge,row["id"],now()+300));db().commit()
+        response=make_response(jsonify(two_factor_required=True),202)
+        response.set_cookie("np_2fa_challenge",challenge,max_age=300,secure=SECURE,httponly=True,samesite="Strict",path="/")
+        return response
     return login_response(row["id"])
+
+@app.post("/api/login/2fa")
+def login_2fa():
+    challenge=request.cookies.get("np_2fa_challenge","");code=txt(body().get("code",""),12)
+    row=db().execute("SELECT c.user_id,u.username FROM login_challenges c JOIN users u ON u.id=c.user_id WHERE c.token=? AND c.expires>?",(challenge,now())).fetchone()
+    if not row or not re.fullmatch(r"\d{6}",code):return fail("Kode 2FA tidak valid",401)
+    if not verify_totp_for_user(row["user_id"],code):return fail("Kode 2FA tidak valid",401)
+    db().execute("DELETE FROM login_challenges WHERE token=?",(challenge,));db().commit()
+    response=login_response(row["user_id"]);response.delete_cookie("np_2fa_challenge",path="/");return response
 @app.post("/api/logout")
 @auth
 def logout():
@@ -522,6 +545,14 @@ def send():
     elif x.get("contact"):
         contact_id=integer(x["contact"]);user(contact_id)
         text=str(contact_id);kind="contact"
+    elif x.get("sticker") is not None:
+        sticker=txt(x.get("sticker"),80)
+        if not sticker or not re.fullmatch(r"[\w\-\u2600-\u27ff\u1f300-\u1faff ]+",sticker):raise ValueError("Sticker tidak valid")
+        text=sticker;kind="sticker"
+    elif x.get("gif") is not None:
+        gif=txt(x.get("gif"),1000)
+        if not re.fullmatch(r"https://(?:media\.giphy\.com|i\.giphy\.com|media\.tenor\.com)/[A-Za-z0-9_./?=&%-]+",gif):raise ValueError("GIF tidak valid")
+        text=gif;kind="gif"
     elif not text: raise ValueError("Pesan kosong")
     size=len(data) if data is not None else None;drive_id=None
     if data is not None and DRIVE.configured:
@@ -860,7 +891,9 @@ COMMON_ROLE_CAPABILITIES=(
     "status_updates","status_viewers","location_share","live_location",
     "voice_call","video_call","group_calls","call_history","push_notifications",
     "lms_read_progress","ucok_ai_text_image_audio_video","google_drive_storage",
-    "private_text_e2ee","settings","password_change"
+    "private_text_e2ee","group_text_e2ee","settings","password_change",
+    "linked_devices","two_factor_auth","block_report_privacy","edit_forward_pin",
+    "archive_mute_chat","stickers_gifs","broadcasts","channels","bots"
 )
 ROLE_CAPABILITIES={
     "user":COMMON_ROLE_CAPABILITIES,
@@ -1360,6 +1393,7 @@ install_lms(app,conn,db,auth,fail,body,txt,integer,rate,now,user,public)
 install_ai(app,auth,body,fail,rate,conn,now)
 install_backup(app,auth,fail,body,rate,db,DB,now)
 install_group_calls(app,conn,db,auth,body,fail,integer,rate,now,PUSH.notify)
+install_advanced(app,db,auth,fail,body,txt,integer,rate,now,user,public,active_peer,PUSH,TCP)
 
 if __name__=="__main__":
     result=provision_accounts()
