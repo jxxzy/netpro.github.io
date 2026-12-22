@@ -50,16 +50,29 @@ const mobileNavMap={mobileChat:'nav-chats',mobileUpdates:'nav-updates',mobileCal
 $('ucok-fab').onclick=()=>openUcokChat().catch(report);
 
 function openBackup(){const [a,password]=field('Password akun Superadmin','',128),[b,phrase]=field('Passphrase backup unik (min. 16 karakter)','',256),[c,repeat]=field('Ulangi passphrase backup','',256);for(const input of [password,phrase,repeat]){input.type='password';input.autocomplete='off'}const submit=btn('Unduh backup terenkripsi',async()=>{if(phrase.value.length<16||phrase.value!==repeat.value||phrase.value===password.value)return notice('Passphrase harus unik, cocok dan minimal 16 karakter');submit.disabled=true;try{const res=await fetch('/api/admin/backup/export',{method:'POST',credentials:'same-origin',headers:{'X-NetPro':'1','Content-Type':'application/json'},body:JSON.stringify({password:password.value,passphrase:phrase.value}),cache:'no-store',signal:AbortSignal.timeout(180000)});if(!res.ok){const x=await res.json();throw Error(x.error||'Ekspor gagal')}const blob=await res.blob();const url=URL.createObjectURL(blob),link=el('a');link.href=url;link.download='netpro-'+new Date().toISOString().slice(0,10)+'.npb';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);closeModal();notice('Cadangan terenkripsi siap disimpan secara terpisah')}catch(e){report(e)}finally{password.value=phrase.value=repeat.value='';submit.disabled=false}});
+  const selfTestStatus=el('p','Belum dijalankan.','backup-self-test-status');
+  selfTestStatus.setAttribute('role','status');
+  selfTestStatus.setAttribute('aria-live','polite');
   const selfTest=btn('Uji backup + restore aman',async()=>{
     if(phrase.value.length<16||phrase.value!==repeat.value||phrase.value===password.value)return notice('Isi password dan passphrase unik terlebih dahulu');
     selfTest.disabled=true;
+    selfTestStatus.textContent='Menjalankan uji backup dan restore terisolasi…';
     try{
       const res=await fetch('/api/admin/backup/self-test',{method:'POST',credentials:'same-origin',headers:{'X-NetPro':'1','Content-Type':'application/json'},body:JSON.stringify({password:password.value,passphrase:phrase.value}),cache:'no-store',signal:AbortSignal.timeout(180000)});
       const x=await res.json();if(!res.ok)throw Error(x.error||'Uji backup gagal');
-      notice('Backup '+x.export+' · restore '+x.restore+' · integritas '+x.integrity);
-    }catch(e){report(e)}finally{selfTest.disabled=false}
+      const summary='Backup '+x.export+' · restore '+x.restore+' · integritas '+x.integrity;
+      selfTestStatus.textContent=summary;
+      closeModal();
+      try{if(typeof openRoleDashboard==='function')await openRoleDashboard()}catch{}
+      notice(summary);
+    }catch(e){
+      const message=friendlyError(e,'Uji backup/restore gagal. Database asli tidak diubah.');
+      selfTestStatus.textContent=message;
+      closeModal();
+      notice(message);
+    }finally{selfTest.disabled=false}
   });
-  modal('Backup database',el('p','Cadangan mencakup akun, pesan, LMS, dan referensi lampiran Drive. File eksternal Drive tidak disalin. Simpan file dan passphrase secara terpisah. Sesi login lama dinonaktifkan pada hasil restore.'),a,b,c,submit,selfTest)}
+  modal('Backup database',el('p','Cadangan mencakup akun, pesan, LMS, dan referensi lampiran Drive. File eksternal Drive tidak disalin. Simpan file dan passphrase secara terpisah. Sesi login lama dinonaktifkan pada hasil restore.'),a,b,c,selfTestStatus,submit,selfTest)}
 
 
 
