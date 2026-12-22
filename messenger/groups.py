@@ -213,6 +213,14 @@ def install(app,db,auth,fail,body,txt,integer,rate,now,FTP,DRIVE,TCP,PUSH,safe_f
             uid=integer(x["contact"])
             if not db().execute("SELECT 1 FROM users WHERE id=? AND suspended=0",(uid,)).fetchone():return fail("Kontak tidak tersedia")
             text=str(uid);kind="contact"
+        elif x.get("sticker") is not None:
+            sticker=txt(x.get("sticker"),80)
+            if not sticker or not re.fullmatch(r"[\w\-\u2600-\u27ff\u1f300-\u1faff ]+",sticker):return fail("Sticker tidak valid")
+            text=sticker;kind="sticker"
+        elif x.get("gif") is not None:
+            gif=txt(x.get("gif"),1000)
+            if not re.fullmatch(r"https://(?:media\.giphy\.com|i\.giphy\.com|media\.tenor\.com)/[A-Za-z0-9_./?=&%-]+",gif):return fail("GIF tidak valid")
+            text=gif;kind="gif"
         elif not text:return fail("Pesan kosong")
         meta={"group":True,"gid":gid,"sender":g.uid,"text":text,"kind":kind,"name":name,"mime":mime,"digest":digest,"reply":reply,"drive_id":fid,"size":size,"request_id":rid}
         try:result=TCP.deliver(meta,data)
