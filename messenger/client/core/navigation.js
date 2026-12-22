@@ -22,8 +22,9 @@ function openSettingsPage(){
  $('workspace').classList.add('dashboard-view');$('focus-chat').hidden=true;dashboardEpoch++;
  $('dashboard-panel').hidden=false;$('empty').hidden=true;$('conversation').hidden=true;$('group-conversation').hidden=true;setAppNav('nav-settings');
  const dest=$('dashboard-content');$('dashboard-refresh').onclick=()=>openSettingsPage();dest.replaceChildren();
- const shell=el('section',undefined,'settings-page'),head=el('div',undefined,'settings-hero');
- head.append(el('p','NETPRO · PENGATURAN','eyebrow'),el('h2','Preferensi aplikasi'),el('p','Atur pengalaman Messenger Anda dengan aman dan nyaman.'));
+ const shell=el('section',undefined,'settings-page'),head=el('div',undefined,'settings-hero'),heroCopy=el('div',undefined,'settings-hero-copy');
+ heroCopy.append(el('p','NETPRO · PENGATURAN','eyebrow'),el('h2','Preferensi aplikasi'),el('p','Atur pengalaman Messenger Anda dengan aman dan nyaman.'));
+ head.append(heroCopy);
  const back=btn('Kembali ke Messenger',()=>{if(typeof closeUcokChat==='function')closeUcokChat(false);$('nav-chats').click()});head.append(back);shell.append(head);
  const grid=el('div',undefined,'settings-grid');
  const account=block('Akun & profil','Informasi akun yang sedang aktif.');account.append(el('p',me.name+' · @'+me.username),el('span',ROLE_LABEL[me.role]||'User','role-pill'));const accountActions=el('div',undefined,'actions');accountActions.append(btn('Edit profil',()=>$('profile').click()),btn('Ganti password',()=>$('change-password').click()));account.append(accountActions);

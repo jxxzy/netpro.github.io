@@ -106,9 +106,25 @@ async function recordAiVoice(){
   setTimeout(()=>{if(aiRecorder===active&&active.state==='recording')active.stop()},60000);
  }catch(e){clearAiMedia();report(e)}
 }
+function normalizeAiMath(value){
+ return String(value??'')
+  .replace(/\\text\\{([^{}]*)\\}/g,'$1')
+  .replace(/\\left|\\right/g,'')
+  .replace(/\\(?:longrightarrow|rightarrow|to)\\b/g,'→')
+  .replace(/\\(?:cdot|times)\\b/g,'·')
+  .replace(/\\(?:,|;|!)/g,' ')
+  .replace(/\\\\/g,' ')
+  .replace(/([A-Za-z0-9)])_\\{([^{}]+)\\}/g,(_,base,sub)=>base+String(sub).replace(/0/g,'₀').replace(/1/g,'₁').replace(/2/g,'₂').replace(/3/g,'₃').replace(/4/g,'₄').replace(/5/g,'₅').replace(/6/g,'₆').replace(/7/g,'₇').replace(/8/g,'₈').replace(/9/g,'₉'))
+  .replace(/([A-Za-z0-9)])_([0-9])/g,(_,base,sub)=>base+String(sub).replace(/0/g,'₀').replace(/1/g,'₁').replace(/2/g,'₂').replace(/3/g,'₃').replace(/4/g,'₄').replace(/5/g,'₅').replace(/6/g,'₆').replace(/7/g,'₇').replace(/8/g,'₈').replace(/9/g,'₉'))
+  .replace(/\\[a-zA-Z]+/g,'')
+  .replace(/[{}]/g,'')
+  .replace(/\\s+/g,' ')
+  .trim();
+}
+function appendAiMath(parent,value){const box=el('div',undefined,'ai-math');appendAiInline(box,normalizeAiMath(value));parent.append(box)}
 function appendAiInline(parent,text){
- const value=String(text??'');
- const token=/(`[^\`]*`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+ const value=normalizeAiMath(text);
+ const token=/(\x60[^\x60]*\x60|\*\*[^*]+\*\*|\*[^*]+\*)/g;
  let last=0,match;
  while((match=token.exec(value))){
   if(match.index>last)parent.append(document.createTextNode(value.slice(last,match.index)));
@@ -120,7 +136,7 @@ function appendAiInline(parent,text){
 function renderUcokAnswer(input){
  const root=el('div',undefined,'ai-answer');
  const text=String(input??'').replace(/\\n/g,'\n').replace(/\r\n?/g,'\n');
- const lines=text.split('\n');let code=null,buffer=[],list=null,listType=null;
+ const lines=text.split('\n');let code=null,math=null,buffer=[],list=null,listType=null;
  const flushParagraph=()=>{
   if(!buffer.length)return;
   const p=el('p');
@@ -129,7 +145,15 @@ function renderUcokAnswer(input){
  };
  const flushList=()=>{list=null;listType=null};
  for(const line of lines){
-  if(/^\s*```/.test(line)){
+  const oneLineMath=line.match(/^\\s*(?:\\\\\\[|\\$\\$)\\s*(.*?)\\s*(?:\\\\\\]|\\$\\$)\\s*$/);
+  if(oneLineMath){flushParagraph();flushList();appendAiMath(root,oneLineMath[1]);continue}
+  if(math!==null){
+   if(/^\\s*(?:\\\\\\]|\\$\\$)\\s*$/.test(line)){appendAiMath(root,math.join(' '));math=null}
+   else math.push(line);
+   continue;
+  }
+  if(/^\\s*(?:\\\\\\[|\\$\\$)\\s*$/.test(line)){flushParagraph();flushList();math=[];continue}
+  if(/^\\s*\\x60\\x60\\x60/.test(line)){
    flushParagraph();flushList();
    if(code===null)code=[];else{const pre=el('pre'),node=el('code',code.join('\n'));pre.append(node);root.append(pre);code=null}
    continue;
@@ -148,13 +172,14 @@ function renderUcokAnswer(input){
   buffer.push(line);
  }
  if(code!==null){const pre=el('pre'),node=el('code',code.join('\n'));pre.append(node);root.append(pre)}
+ if(math!==null)appendAiMath(root,math.join(' '));
  flushParagraph();
  if(!root.children.length)root.append(el('p','Belum ada isi jawaban.'));
  return root;
 }
 function renderUcokMessages(){
  const dest=$('ai-messages');if(!dest)return;dest.replaceChildren();
- if(!aiHistory.length){const welcome=el('div',undefined,'ai-welcome');welcome.append(el('h3','Halo, aku Ucok'),el('p','Tanyakan materi Network Programming seperti kamu mengirim pesan ke teman. Aku bisa membantu menjelaskan konsep, latihan, dan materi LMS.'),el('small','Ucok adalah asisten belajar NetPro. Jangan kirim password, token, atau data rahasia.'));dest.append(welcome);return}
+ if(!aiHistory.length){const welcome=el('div',undefined,'ai-welcome');welcome.append(el('h3','Halo, aku Ucok'),el('p','Tanyakan materi Network Programming seperti kamu mengirim pesan ke teman. Aku bisa membantu menjelaskan konsep, latihan, dan materi LMS.'),el('small','Ucok adalah asisten AI umum untuk semua role dan topik. Materi NetPro hanya fokus opsional. Jangan kirim password, token, atau data rahasia.'));dest.append(welcome);return}
  for(const item of aiHistory){
   const own=item.role==='user',bubble=el('article',undefined,'bubble ai-bubble'+(own?' own':''));
   bubble.append(el('small',own?'Anda':'Ucok AI'));
