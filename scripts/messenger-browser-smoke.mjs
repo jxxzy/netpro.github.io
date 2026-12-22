@@ -95,6 +95,12 @@ try{
   await page.locator('#results .contact').click();
   await page.locator('#conversation').waitFor({state:'visible',timeout:8000});
   assert.equal(await page.locator('#workspace').evaluate(node=>node.classList.contains('focus-chat')),true);
+  const composerLayout=await page.locator('#file').evaluate(input=>{
+    const label=input.closest('.file-label');
+    return {opacity:getComputedStyle(input).opacity,labelWidth:Math.round(label.getBoundingClientRect().width),viewport:window.innerWidth};
+  });
+  assert.equal(composerLayout.opacity,'0');
+  assert.ok(composerLayout.labelWidth<=composerLayout.viewport);
   await page.locator('#focus-chat').click();
   assert.equal(await page.locator('#workspace').evaluate(node=>node.classList.contains('focus-chat')),false);
 
@@ -120,6 +126,13 @@ try{
   await page.locator('#mobile-dashboard').click();
   await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
   assert.equal(await page.locator('#dashboard-title').innerText(),'Dashboard User');
+  const dashboardLayout=await page.locator('#dashboard-panel').evaluate(panel=>{
+    const workspace=document.querySelector('#workspace');
+    const p=panel.getBoundingClientRect(),w=workspace.getBoundingClientRect();
+    return {panelHeight:Math.round(p.height),workspaceHeight:Math.round(w.height),panelBottom:Math.round(p.bottom),workspaceBottom:Math.round(w.bottom)};
+  });
+  assert.ok(dashboardLayout.panelHeight<=dashboardLayout.workspaceHeight);
+  assert.ok(dashboardLayout.panelBottom<=dashboardLayout.workspaceBottom);
   await page.locator('#mobile-chat').click();
   await page.locator('#private-list').waitFor({state:'visible'});
   await page.locator('#mobile-dashboard').click();
@@ -133,6 +146,19 @@ try{
   await page.locator('#modal-title').waitFor({state:'visible',timeout:5000});
   assert.equal(await page.locator('#modal-title').innerText(),'Updates · 24 jam');
   await closeModal();
+
+  await page.setViewportSize({width:320,height:568});
+  await page.locator('#mobile-chat').click();
+  await page.locator('#private-list').waitFor({state:'visible'});
+  const narrowLayout=await page.evaluate(()=>({
+    scrollWidth:document.documentElement.scrollWidth,
+    viewportWidth:window.innerWidth,
+    navWidth:Math.round(document.querySelector('#mobile-nav').getBoundingClientRect().width),
+    navPosition:getComputedStyle(document.querySelector('#mobile-nav')).position
+  }));
+  assert.ok(narrowLayout.scrollWidth<=narrowLayout.viewportWidth);
+  assert.equal(narrowLayout.navWidth,narrowLayout.viewportWidth);
+  assert.equal(narrowLayout.navPosition,'fixed');
 
   assert.deepEqual(errors,[]);
   console.log('PASS Messenger mobile bottom navigation, role dashboard toggle, session reload and console errors');

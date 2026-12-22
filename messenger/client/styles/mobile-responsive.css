@@ -1,0 +1,267 @@
+/* Final mobile layout contract. This file is loaded last so legacy shell rules
+   cannot reintroduce viewport overflow or cover the bottom navigation. */
+
+@media (max-width: 730px) {
+  :root {
+    --np-mobile-header-h: 58px;
+    --np-mobile-nav-h: 72px;
+  }
+
+  html,
+  body {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  header {
+    height: var(--np-mobile-header-h);
+    min-height: var(--np-mobile-header-h);
+    gap: 7px;
+    padding: 10px 13px;
+  }
+
+  header > a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  header .brand-lockup {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  header #connection {
+    flex: 0 1 auto;
+    max-width: 24%;
+  }
+
+  main {
+    width: 100%;
+    max-width: none;
+    height: calc(100dvh - var(--np-mobile-header-h));
+    min-height: 0;
+    padding: 0 0 calc(var(--np-mobile-nav-h) + env(safe-area-inset-bottom));
+    overflow: hidden;
+  }
+
+  #workspace {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  #workspace > aside {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  #workspace > .chat {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  #workspace:not(.focus-chat):not(.dashboard-view) > .chat {
+    display: none;
+  }
+
+  #workspace:not(.focus-chat):not(.dashboard-view) > aside {
+    display: flex;
+  }
+
+  #workspace.focus-chat > aside,
+  #workspace.dashboard-view > aside {
+    display: none;
+  }
+
+  #workspace.focus-chat > .chat,
+  #workspace.dashboard-view > .chat {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* dashboard-premium.css has an older 100dvh minimum with higher specificity. */
+  #workspace.dashboard-view > .chat {
+    overflow: hidden;
+  }
+
+  #workspace.dashboard-view #dashboard-panel {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0 !important;
+    max-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  #conversation,
+  #group-conversation,
+  #ai-conversation {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #conversation[hidden],
+  #group-conversation[hidden],
+  #ai-conversation[hidden] {
+    display: none !important;
+  }
+
+  #messages,
+  #group-messages,
+  #ai-messages {
+    flex: 1 1 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .chat-header,
+  .chat-toolbar,
+  #bulk-tools,
+  #group-call-banner,
+  #reply-box,
+  #group-reply,
+  #send-form,
+  #group-send-form,
+  #ai-send-form {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chat-toolbar,
+  .compose-tools,
+  .ai-compose-tools {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .chat-toolbar > *,
+  .compose-tools > *,
+  .ai-compose-tools > * {
+    flex: 0 0 auto;
+  }
+
+  .compose {
+    width: 100%;
+    min-width: 0;
+    align-items: flex-end;
+  }
+
+  .compose textarea {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .compose .primary {
+    flex: 0 0 auto;
+  }
+
+  /* Keep native file controls accessible while removing their overflowing
+     platform-specific filename text from the visible mobile layout. */
+  .file-label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .file-label input[type="file"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  #file-name,
+  #group-file-name,
+  #ai-media-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #mobile-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: calc(var(--np-mobile-nav-h) + env(safe-area-inset-bottom));
+    min-height: var(--np-mobile-nav-h);
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 6px env(safe-area-inset-bottom);
+    z-index: 200;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+
+  #mobile-nav button {
+    width: 100%;
+    min-width: 0;
+    min-height: 52px;
+    padding: 6px 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+
+  #mobile-nav button span {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body:has(#workspace:not([hidden])) footer {
+    display: none;
+  }
+}
