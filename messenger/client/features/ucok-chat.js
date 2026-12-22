@@ -145,15 +145,15 @@ function renderUcokAnswer(input){
  };
  const flushList=()=>{list=null;listType=null};
  for(const line of lines){
-  const oneLineMath=line.match(/^\\s*(?:\\\\\\[|\\$\\$)\\s*(.*?)\\s*(?:\\\\\\]|\\$\\$)\\s*$/);
+  const oneLineMath=line.match(/^\s*\\\[(.*?)\\\]\s*$/)||line.match(/^\s*\$\$(.*?)\$\$\s*$/);
   if(oneLineMath){flushParagraph();flushList();appendAiMath(root,oneLineMath[1]);continue}
   if(math!==null){
-   if(/^\\s*(?:\\\\\\]|\\$\\$)\\s*$/.test(line)){appendAiMath(root,math.join(' '));math=null}
+   if(/^\s*\\\]\s*$/.test(line)||/^\s*\$\$\s*$/.test(line)){appendAiMath(root,math.join(' '));math=null}
    else math.push(line);
    continue;
   }
-  if(/^\\s*(?:\\\\\\[|\\$\\$)\\s*$/.test(line)){flushParagraph();flushList();math=[];continue}
-  if(/^\\s*\\x60\\x60\\x60/.test(line)){
+  if(/^\s*\\\[\s*$/.test(line)||/^\s*\$\$\s*$/.test(line)){flushParagraph();flushList();math=[];continue}
+  if(/^\s*```/.test(line)){
    flushParagraph();flushList();
    if(code===null)code=[];else{const pre=el('pre'),node=el('code',code.join('\n'));pre.append(node);root.append(pre);code=null}
    continue;
