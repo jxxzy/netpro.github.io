@@ -107,18 +107,20 @@ async function recordAiVoice(){
  }catch(e){clearAiMedia();report(e)}
 }
 function normalizeAiMath(value){
+ const subscript={0:'₀',1:'₁',2:'₂',3:'₃',4:'₄',5:'₅',6:'₆',7:'₇',8:'₈',9:'₉'};
+ const toSubscript=text=>String(text).replace(/[0-9]/g,d=>subscript[d]||d);
  return String(value??'')
-  .replace(/\\text\\{([^{}]*)\\}/g,'$1')
+  .replace(/\\text\{([^{}]*)\}/g,'$1')
   .replace(/\\left|\\right/g,'')
-  .replace(/\\(?:longrightarrow|rightarrow|to)\\b/g,'→')
-  .replace(/\\(?:cdot|times)\\b/g,'·')
+  .replace(/\\(?:longrightarrow|rightarrow|to)/g,'→')
+  .replace(/\\(?:cdot|times)/g,'·')
   .replace(/\\(?:,|;|!)/g,' ')
   .replace(/\\\\/g,' ')
-  .replace(/([A-Za-z0-9)])_\\{([^{}]+)\\}/g,(_,base,sub)=>base+String(sub).replace(/0/g,'₀').replace(/1/g,'₁').replace(/2/g,'₂').replace(/3/g,'₃').replace(/4/g,'₄').replace(/5/g,'₅').replace(/6/g,'₆').replace(/7/g,'₇').replace(/8/g,'₈').replace(/9/g,'₉'))
-  .replace(/([A-Za-z0-9)])_([0-9])/g,(_,base,sub)=>base+String(sub).replace(/0/g,'₀').replace(/1/g,'₁').replace(/2/g,'₂').replace(/3/g,'₃').replace(/4/g,'₄').replace(/5/g,'₅').replace(/6/g,'₆').replace(/7/g,'₇').replace(/8/g,'₈').replace(/9/g,'₉'))
+  .replace(/([A-Za-z0-9)])_\{([^{}]+)\}/g,(_,base,sub)=>base+toSubscript(sub))
+  .replace(/([A-Za-z0-9)])_([0-9])/g,(_,base,sub)=>base+toSubscript(sub))
   .replace(/\\[a-zA-Z]+/g,'')
   .replace(/[{}]/g,'')
-  .replace(/\\s+/g,' ')
+  .replace(/\s+/g,' ')
   .trim();
 }
 function appendAiMath(parent,value){const box=el('div',undefined,'ai-math');appendAiInline(box,normalizeAiMath(value));parent.append(box)}
