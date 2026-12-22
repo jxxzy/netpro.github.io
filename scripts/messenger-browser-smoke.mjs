@@ -126,6 +126,28 @@ try{
     assert.ok(layout.width<=layout.viewportWidth);
     assert.ok(layout.height>=layout.viewportHeight-2);
     assert.ok(layout.scrollWidth<=layout.viewportWidth);
+    const callPresentation=await page.locator(dialogId).evaluate(dialog=>{
+      const privateCall=dialog.id==='call-dialog';
+      const stage=dialog.querySelector(privateCall?'.videos':'#group-call-videos');
+      const remote=dialog.querySelector(privateCall?'#remote-video':'#group-call-videos video:not([data-local="true"])');
+      const local=dialog.querySelector(privateCall?'#local-video':'#group-call-videos video[data-local="true"]');
+      const controls=dialog.querySelector('.actions');
+      return {
+        stageDisplay:stage?getComputedStyle(stage).display:'missing',
+        stageOverflow:stage?getComputedStyle(stage).overflow:'missing',
+        remotePosition:remote?getComputedStyle(remote).position:'missing',
+        localPosition:local?getComputedStyle(local).position:'missing',
+        controlsDisplay:controls?getComputedStyle(controls).display:'missing',
+        controlsColumns:controls?getComputedStyle(controls).gridTemplateColumns:'missing'
+      };
+    });
+    assert.notEqual(callPresentation.stageDisplay,'missing');
+    assert.equal(callPresentation.controlsDisplay,'grid');
+    assert.equal(callPresentation.controlsColumns.split(' ').length,4);
+    if(dialogId==='#call-dialog'){
+      assert.equal(callPresentation.remotePosition,'absolute');
+      assert.equal(callPresentation.localPosition,'absolute');
+    }
     await page.locator(dialogId).evaluate(dialog=>{
       if(dialog.open)dialog.close();
       dialog.removeAttribute('open');
