@@ -1,6 +1,6 @@
 let lastHeartbeat=0;
 let iceRecoveryAttempts=0,iceRecoveryAt=0,iceDisconnectedAt=0,iceConnectAt=0,iceProvider='stun';
-function resetCall(){iceConnectAt=0;iceProvider='stun';iceRecoveryAttempts=0;iceRecoveryAt=0;iceDisconnectedAt=0;lastHeartbeat=0;stopRing();callEpoch++;if(pc){pc.onicecandidateerror=null;pc.onicecandidate=null;pc.ontrack=null;pc.onconnectionstatechange=null;pc.close();pc=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('local-video').srcObject=null;$('remote-video').srcObject=null;if($('call-dialog').open)$('call-dialog').close();call=null;signalCursor=0;pendingICE=[];offered=false;callBusy=false}
+function resetCall(){iceConnectAt=0;iceProvider='stun';iceRecoveryAttempts=0;iceRecoveryAt=0;iceDisconnectedAt=0;lastHeartbeat=0;stopRing();callEpoch++;if(pc){pc.onicecandidateerror=null;pc.onicecandidate=null;pc.ontrack=null;pc.onconnectionstatechange=null;pc.close();pc=null}if(typeof privateScreenStream!=='undefined'&&privateScreenStream){privateScreenStream.getTracks().forEach(t=>t.stop());privateScreenStream=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(typeof privateCameraTrack!=='undefined')privateCameraTrack=null;$('local-video').srcObject=null;$('remote-video').srcObject=null;if($('call-dialog').open)$('call-dialog').close();call=null;signalCursor=0;pendingICE=[];offered=false;callBusy=false}
 function showCall(c,incoming){call=c;$('call-title').textContent=c.kind==='video'?'Video call':'Telepon';$('call-state').textContent=incoming?'Panggilan masuk dari '+(contacts.find(x=>x.id===c.caller)?.name||'pengguna '+c.caller):'Memanggil…';$('accept').hidden=!incoming;$('mute').hidden=true;$('camera').hidden=true;$('fullscreen').hidden=true;$('switch-camera').hidden=true;if(incoming)startRing();for(const v of [$('local-video'),$('remote-video')])v.classList.toggle('audio',c.kind==='audio');if(!$('call-dialog').open)$('call-dialog').showModal()}
 async function getMedia(kind){if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)throw Error('Panggilan memerlukan browser HTTPS dengan kamera/mikrofon');return navigator.mediaDevices.getUserMedia({audio:true,video:kind==='video'})}
 async function sendCallSignal(active,cid,type,payload){
@@ -18,6 +18,13 @@ async function endCall(){const cid=call?.id;resetCall();if(cid)try{await post('c
 $('hangup').onclick=endCall;$('call-dialog').addEventListener('cancel',e=>{e.preventDefault();endCall()});
 $('mute').onclick=()=>{const t=stream?.getAudioTracks()[0];if(t){t.enabled=!t.enabled;$('mute').textContent=t.enabled?'Mute':'Unmute'}};
 $('camera').onclick=()=>{const t=stream?.getVideoTracks()[0];if(t){t.enabled=!t.enabled;$('camera').textContent=t.enabled?'Matikan kamera':'Aktifkan kamera'}};
+let privateScreenStream=null,privateCameraTrack=null;
+async function togglePrivateScreen(){
+ if(!pc||call?.kind!=='video')return notice('Bagikan layar tersedia setelah video call terhubung');
+ const sender=pc.getSenders().find(x=>x.track?.kind==='video');if(!sender)return;
+ if(privateScreenStream){privateScreenStream.getTracks().forEach(t=>t.stop());privateScreenStream=null;if(privateCameraTrack){await sender.replaceTrack(privateCameraTrack);$('local-video').srcObject=stream;$('screen-share').textContent='Bagikan layar'}return}
+ try{privateCameraTrack=stream?.getVideoTracks()[0]||null;privateScreenStream=await navigator.mediaDevices.getDisplayMedia({video:{cursor:'motion'},audio:false});const track=privateScreenStream.getVideoTracks()[0];await sender.replaceTrack(track);$('local-video').srcObject=new MediaStream([track]);$('screen-share').textContent='Hentikan berbagi layar';track.onended=()=>togglePrivateScreen().catch(report)}catch(error){privateScreenStream=null;if(error?.name!=='NotAllowedError')report(error)}
+}
 const callAnswerCache=new WeakMap();
 function remoteIceMatches(active,candidate){
  const ufrag=candidate.usernameFragment;
