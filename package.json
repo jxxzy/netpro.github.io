@@ -7,7 +7,8 @@
     "build": "node scripts/build.mjs && node scripts/inject-academy-core.mjs && node --test tests/academy-shared.test.mjs",
     "test": "node --test tests/site.test.mjs tests/ucok-render.test.mjs",
     "test:browser": "node scripts/browser-smoke.mjs",
-    "test:messenger-browser": "node scripts/messenger-browser-smoke.mjs"
+    "test:messenger-browser": "node scripts/messenger-browser-smoke.mjs",
+    "test:messenger-roles": "node scripts/messenger-role-browser-smoke.mjs"
   },
   "devDependencies": {
     "playwright": "1.56.1"
