@@ -72,6 +72,10 @@ try{
       await page.locator('#modal').waitFor({state:'hidden',timeout:3000});
     }
   };
+  const waitForHeading=async expected=>{
+    await page.waitForFunction(value=>document.querySelector('#dashboard-title')?.textContent===value,expected,{timeout:10000});
+    assert.equal(await page.locator('#dashboard-title').innerText(),expected);
+  };
   const checkModal=async(id,expected)=>{
     await closeModal();
     await page.locator(id).click();
@@ -178,8 +182,7 @@ try{
   await page.locator('#private-list').waitFor({state:'visible'});
 
   await page.locator('#mobile-dashboard').click();
-  await page.locator('#dashboard-title').waitFor({state:'visible',timeout:8000});
-  assert.equal(await page.locator('#dashboard-title').innerText(),'Dashboard User');
+  await waitForHeading('Dashboard User');
   const dashboardLayout=await page.locator('#dashboard-panel').evaluate(panel=>{
     const workspace=document.querySelector('#workspace');
     const p=panel.getBoundingClientRect(),w=workspace.getBoundingClientRect();
