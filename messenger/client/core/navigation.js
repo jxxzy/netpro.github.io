@@ -115,6 +115,8 @@ function openRoleDashboard(){
     notice('Dashboard belum siap. Muat ulang aplikasi lalu coba lagi.');
     return;
   }
+  if(typeof closeUcokChat==='function')closeUcokChat(false);
+  $('group-conversation').hidden=true;
   accountCursor=0;
   return openDashboard();
 }

@@ -99,6 +99,18 @@ try{
   await page.locator('#results .contact').click();
   await page.locator('#conversation').waitFor({state:'visible',timeout:8000});
   assert.equal(await page.locator('#workspace').evaluate(node=>node.classList.contains('focus-chat')),true);
+  const privateMobileLayout=await page.evaluate(()=>{
+    const rect=node=>{const b=node.getBoundingClientRect();return {x:b.x,right:b.right,height:b.height}};
+    const back=rect(document.querySelector('#focus-chat'));
+    const actions=[...document.querySelectorAll('#conversation .chat-header .actions button')].map(rect);
+    const composer=rect(document.querySelector('#send-form'));
+    const messages=rect(document.querySelector('#messages'));
+    return {back,actions,composer,messages,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth};
+  });
+  assert.ok(privateMobileLayout.actions[0].x>=privateMobileLayout.back.right+120);
+  assert.ok(privateMobileLayout.composer.height<=140);
+  assert.ok(privateMobileLayout.messages.height>=120);
+  assert.ok(privateMobileLayout.scrollWidth<=privateMobileLayout.viewport);
   const showCallSurface=async(dialogId,titleId,stateId)=>{
     await page.evaluate(({dialogId,titleId,stateId})=>{
       const dialog=document.querySelector(dialogId);
@@ -154,6 +166,7 @@ try{
   await checkModal('#mobile-lms','NetPro LMS');
   await page.locator('#mobile-ai').click();
   await page.locator('#ai-conversation').waitFor({state:'visible',timeout:5000});
+  assert.deepEqual(await page.locator('#mobile-nav button.active').evaluateAll(nodes=>nodes.map(node=>node.id)),['mobile-ai']);
   assert.equal(await page.locator('#ai-conversation h2').innerText(),'Ucok AI');
   assert.equal(await page.locator('#ai-text').isVisible(),true);
   assert.equal(await page.locator('#ai-consent').count(),0);
@@ -182,7 +195,10 @@ try{
   await page.locator('#private-list').waitFor({state:'visible'});
 
   await page.locator('#mobile-dashboard').click();
+  await page.waitForFunction(expected=>document.querySelector('#dashboard-content')?.dataset.role==='user'&&document.querySelector('#dashboard-title')?.textContent===expected,'Dashboard User',{timeout:10000});
   await waitForHeading('Dashboard User');
+  assert.deepEqual(await page.locator('#mobile-nav button.active').evaluateAll(nodes=>nodes.map(node=>node.id)),['mobile-dashboard']);
+  assert.equal(await page.locator('#ai-conversation').isVisible(),false);
   const dashboardLayout=await page.locator('#dashboard-panel').evaluate(panel=>{
     const workspace=document.querySelector('#workspace');
     const p=panel.getBoundingClientRect(),w=workspace.getBoundingClientRect();

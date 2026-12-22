@@ -745,3 +745,90 @@ dialog#modal::backdrop {
     max-height: 42dvh;
   }
 }
+
+/* Mobile chat ergonomics: keep the private-chat header compact and reserve
+   the back-button rail instead of letting action labels pass underneath it. */
+@media (max-width: 730px) {
+  #conversation .chat-header {
+    min-height: 66px;
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 9px 10px 9px 64px;
+  }
+
+  #conversation .chat-header > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #conversation .chat-header h2 {
+    max-width: 100%;
+    font-size: 16px;
+  }
+
+  #conversation .chat-header .actions {
+    width: auto !important;
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 0;
+    overflow: visible;
+  }
+
+  #conversation .chat-header .actions button {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    font-size: 0;
+    line-height: 1;
+  }
+
+  #conversation .chat-header .actions button::after {
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  #save-contact::after { content: "☆" !important; }
+  #audio-call::after { content: "☎" !important; font-size: 16px !important; }
+  #video-call::after { content: "▣" !important; font-size: 16px !important; }
+
+  #group-conversation .chat-header:not(.ai-chat-header) .actions {
+    padding-left: 54px;
+  }
+
+  #send-form .compose textarea,
+  #group-send-form .compose textarea,
+  #ai-send-form .compose textarea {
+    height: 44px;
+    min-height: 44px;
+    max-height: 88px;
+    resize: none;
+    overflow-y: auto;
+  }
+
+  #send-form .compose,
+  #group-send-form .compose,
+  #ai-send-form .compose {
+    align-items: center;
+  }
+
+  #send-form .compose-tools,
+  #group-send-form .compose-tools,
+  #ai-send-form .ai-compose-tools {
+    max-height: 42px;
+    min-height: 36px;
+    align-items: center;
+    padding-bottom: 2px;
+  }
+
+  #send-form .compose-tools button,
+  #send-form .compose-tools .file-label,
+  #group-send-form .compose-tools button,
+  #group-send-form .compose-tools .file-label,
+  #ai-send-form .ai-compose-tools button,
+  #ai-send-form .ai-compose-tools .file-label {
+    min-height: 34px;
+    padding: 6px 9px;
+  }
+}
