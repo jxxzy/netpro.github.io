@@ -95,6 +95,47 @@ try{
   await page.locator('#results .contact').click();
   await page.locator('#conversation').waitFor({state:'visible',timeout:8000});
   assert.equal(await page.locator('#workspace').evaluate(node=>node.classList.contains('focus-chat')),true);
+  const showCallSurface=async(dialogId,titleId,stateId)=>{
+    await page.evaluate(({dialogId,titleId,stateId})=>{
+      const dialog=document.querySelector(dialogId);
+      document.querySelector(titleId).textContent=dialogId==='#call-dialog'?'Video call':'Video grup';
+      document.querySelector(stateId).textContent='Memanggil…';
+      dialog.showModal();
+    },{dialogId,titleId,stateId});
+    const layout=await page.locator(dialogId).evaluate(dialog=>{
+      const r=dialog.getBoundingClientRect();
+      return {open:dialog.open,width:Math.round(r.width),height:Math.round(r.height),viewportWidth:innerWidth,viewportHeight:innerHeight,scrollWidth:document.documentElement.scrollWidth};
+    });
+    assert.equal(layout.open,true);
+    assert.ok(layout.width<=layout.viewportWidth);
+    assert.ok(layout.height>=layout.viewportHeight-2);
+    assert.ok(layout.scrollWidth<=layout.viewportWidth);
+    await page.locator(dialogId).evaluate(dialog=>{
+      if(dialog.open)dialog.close();
+      dialog.removeAttribute('open');
+    });
+    await page.evaluate(()=>document.querySelectorAll('dialog').forEach(dialog=>{
+      if(dialog.open)dialog.close();
+      dialog.removeAttribute('open');
+    }));
+    await page.waitForTimeout(20);
+  };
+  await showCallSurface('#call-dialog','#call-title','#call-state');
+  await showCallSurface('#group-call-dialog','#group-call-title','#group-call-state');
+  const bubbleLayout=await page.evaluate(()=>{
+    const destination=document.querySelector('#messages');
+    const bubble=document.createElement('article');
+    bubble.className='bubble';
+    bubble.innerHTML='<small>Peer</small><p></p><div class="message-actions"><button>Reply</button><button>Reaction</button></div>';
+    bubble.querySelector('p').textContent='Pesan panjang untuk memastikan bubble tetap nyaman di layar mobile tanpa horizontal overflow.';
+    destination.append(bubble);
+    const r=bubble.getBoundingClientRect();
+    const result={right:Math.round(r.right),width:Math.round(r.width),viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth};
+    bubble.remove();
+    return result;
+  });
+  assert.ok(bubbleLayout.right<=bubbleLayout.viewport);
+  assert.ok(bubbleLayout.scrollWidth<=bubbleLayout.viewport);
   const composerLayout=await page.locator('#file').evaluate(input=>{
     const label=input.closest('.file-label');
     return {opacity:getComputedStyle(input).opacity,labelWidth:Math.round(label.getBoundingClientRect().width),viewport:window.innerWidth};
@@ -113,6 +154,19 @@ try{
   assert.equal(await page.locator('#ai-text').isVisible(),true);
   assert.equal(await page.locator('#ai-consent').count(),0);
   assert.equal(await page.locator('#notice').innerText(),'');
+  await page.locator('#mobile-chat').click();
+  await page.locator('#private-list').waitFor({state:'visible'});
+  await page.locator('#mobile-more').click();
+  await page.locator('#modal-title').waitFor({state:'visible',timeout:5000});
+  assert.equal(await page.locator('#modal-title').innerText(),'Menu lainnya');
+  await page.getByRole('button',{name:'Buku kontak',exact:true}).click();
+  await page.locator('#modal-title').waitFor({state:'visible',timeout:5000});
+  assert.equal(await page.locator('#modal-title').innerText(),'Buku kontak');
+  await closeModal();
+  await page.locator('#mobile-more').click();
+  await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+  await page.locator('#dashboard-title').waitFor({state:'visible',timeout:5000});
+  assert.equal(await page.locator('#dashboard-title').innerText(),'Pengaturan');
   await page.locator('#mobile-chat').click();
   await page.locator('#private-list').waitFor({state:'visible'});
   await page.locator('[data-inbox-filter="private"]').click();

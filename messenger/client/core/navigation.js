@@ -34,7 +34,19 @@ function openSettingsPage(){
  const help=block('Bantuan & navigasi','Butuh konteks penggunaan?');const link=el('a','Buka NetPro LMS');link.href='/lms/';help.append(el('p','Chat untuk percakapan, Updates untuk status 24 jam, Panggilan untuk riwayat, dan Role untuk dashboard.'),link,btn('Buka dashboard '+(ROLE_LABEL[me.role]||'User'),()=>openRoleDashboard()));
  grid.append(account,appearance,privacy,help);shell.append(grid);dest.append(shell);$('dashboard-title').textContent='Pengaturan';$('dashboard-description').textContent='Preferensi akun, tampilan, privasi, dan bantuan.';
 }
-$('nav-settings').onclick=()=>openSettingsPage();const mobileMore=$('mobile-more');if(mobileMore)mobileMore.onclick=()=>$('nav-settings').click();
+function openMobileMoreMenu(){
+ const action=(label,id)=>btn(label,()=>{closeModal();$(id)?.click()});
+ modal('Menu lainnya',
+   el('p','Akun, kontak, notifikasi, dan preferensi Messenger.'),
+   action('Profil','profile'),
+   action('Ubah password','change-password'),
+   action('Status','status'),
+   action('Buku kontak','book'),
+   action('Notifikasi','notify'),
+   action('Pengaturan','nav-settings'),
+   action('Keluar','logout'));
+}
+$('nav-settings').onclick=()=>openSettingsPage();const mobileMore=$('mobile-more');if(mobileMore)mobileMore.onclick=()=>openMobileMoreMenu();
 $('nav-calls').onclick=async()=>{try{const r=await api('dashboard');const history=el('div');for(const c of r.recent_calls){const row=el('div',undefined,'dash-row');row.append(el('b',c.name+' (@'+c.username+')'),el('small',(c.kind==='video'?'Video call':'Telepon')+' · '+(c.end_reason==='missed'?'Tidak terjawab':c.end_reason==='declined'?'Ditolak':c.state==='ended'?'Berakhir':c.state)+' · '+new Date(c.created*1000).toLocaleString('id-ID')));const contact=contacts.find(x=>x.username===c.username);if(contact)row.append(btn('Buka chat',()=>{closeModal();selectPeer(contact).catch(report)}));history.append(row)}if(!history.children.length)history.append(el('p','Belum ada panggilan. Mulai telepon atau video call dari chat pribadi.'));modal('Riwayat panggilan',history)}catch(e){report(e)}};
 
 
