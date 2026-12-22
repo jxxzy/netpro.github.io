@@ -122,18 +122,36 @@ function normalizeAiMath(value){
   .replace(/\s+/g,' ')
   .trim();
 }
-function normalizeAiInline(value){return String(value??'').replace(/\\text\{([^{}]*)\}/g,'$1').replace(/\\left|\\right/g,'').replace(/\\[a-zA-Z]+/g,'').replace(/[{}]/g,'')}
+function normalizeAiInline(value){
+ const source=String(value??'');let result='';
+ for(let i=0;i<source.length;){
+  const formatting=source.startsWith('\\left',i)||source.startsWith('\\right',i);
+  if(formatting&&!/[A-Za-z]/.test(source[i+(source.startsWith('\\left',i)?5:6)]||'')){
+   i+=source.startsWith('\\left',i)?5:6;continue;
+  }
+  if(source.startsWith('\\text{',i)){
+   const start=i+6;let depth=1,j=start;
+   for(;j<source.length&&depth;j++){
+    if(source[j]==='\\'){j++;continue}
+    if(source[j]==='{')depth++;else if(source[j]==='}')depth--;
+   }
+   if(depth===0){result+=source.slice(start,j-1);i=j;continue}
+  }
+  result+=source[i++];
+ }
+ return result;
+}
 function appendAiMath(parent,value){const box=el('div',undefined,'ai-math');appendAiInline(box,normalizeAiMath(value));parent.append(box)}
 function appendAiInline(parent,text){
- const value=normalizeAiInline(text);
+ const value=String(text??'');
  const token=/(\x60[^\x60]*\x60|\*\*[^*]+\*\*|\*[^*]+\*)/g;
  let last=0,match;
  while((match=token.exec(value))){
-  if(match.index>last)parent.append(document.createTextNode(value.slice(last,match.index)));
-  const raw=match[0], node=raw.startsWith('`')?el('code',raw.slice(1,-1)):raw.startsWith('**')?el('strong',raw.slice(2,-2)):el('em',raw.slice(1,-1));
+  if(match.index>last)parent.append(document.createTextNode(normalizeAiInline(value.slice(last,match.index))));
+  const raw=match[0], node=raw.startsWith('`')?el('code',raw.slice(1,-1)):raw.startsWith('**')?el('strong',normalizeAiInline(raw.slice(2,-2))):el('em',normalizeAiInline(raw.slice(1,-1)));
   parent.append(node);last=match.index+raw.length;
  }
- if(last<value.length)parent.append(document.createTextNode(value.slice(last)));
+ if(last<value.length)parent.append(document.createTextNode(normalizeAiInline(value.slice(last))));
 }
 function renderUcokAnswer(input){
  const root=el('div',undefined,'ai-answer');
