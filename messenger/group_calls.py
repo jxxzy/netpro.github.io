@@ -53,7 +53,7 @@ def install(app,conn,db,auth,body,fail,integer,rate,now,notify):
         c=db();c.execute("BEGIN IMMEDIATE");expire(c,now());row=find(c,cid)
         if not row:c.rollback();return fail("Panggilan tidak tersedia",404)
         if participant(c,cid,g.uid):c.rollback();return fail("Akun sudah bergabung pada perangkat lain",409)
-        if c.execute("SELECT COUNT(*) FROM group_call_members WHERE cid=?",(cid,)).fetchone()[0]>=4:c.rollback();return fail("Maksimal 4 peserta",409)
+        if c.execute("SELECT COUNT(*) FROM group_call_members WHERE cid=?",(cid,)).fetchone()[0]>=8:c.rollback();return fail("Maksimal 8 peserta",409)
         if c.execute("SELECT 1 FROM group_call_members WHERE uid=?",(g.uid,)).fetchone() or c.execute("SELECT 1 FROM calls WHERE state IN ('ringing','accepted') AND (caller=? OR callee=?)",(g.uid,g.uid)).fetchone():c.rollback();return fail("Sedang menelepon",409)
         c.execute("INSERT INTO group_call_members VALUES(?,?,?,?)",(cid,g.uid,secrets.token_hex(8),now()));result=state(c,row);c.commit();return jsonify(call=result)
     @app.post("/api/group-calls/<cid>/leave")
