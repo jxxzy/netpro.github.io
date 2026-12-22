@@ -1,9 +1,18 @@
 const ROLE_CAPABILITY_LABELS={
-  dashboard_personal:'Dashboard pribadi',private_chat:'Chat pribadi',group_chat:'Chat grup',contacts:'Kontak',
-  profile:'Profil',status_updates:'Status / Updates',attachments:'Foto, audio, video dan dokumen',
-  voice_video_calls:'Voice call dan video call',notifications:'Notifikasi',lms_read:'Akses LMS',
-  lms_publish:'Publikasi LMS',ucok_ai:'Ucok AI',password:'Ganti password',user_directory:'Direktori akun',
-  user_suspend_activate:'Suspend / aktifkan akun User',own_audit:'Audit tindakan sendiri',global_audit:'Audit global',
+  dashboard_personal:'Dashboard pribadi',register_login_logout:'Register · login · logout',private_chat:'Chat pribadi',
+  group_chat:'Chat grup',text_messages:'Pesan teks',message_search_pagination:'Cari pesan · pagination',
+  reply_reaction_emoji:'Reply · reaction · emoji',delete_own_messages:'Hapus pesan untuk saya',
+  delete_everyone_own_messages:'Hapus pesan sendiri untuk semua',view_once:'Pesan sekali lihat',
+  delivered_read_receipts:'Status terkirim · dibaca',typing_indicator:'Indikator mengetik',
+  photo_audio_video_documents:'Foto · audio · video · dokumen',browser_recording:'Rekam audio/video',
+  contacts:'Kontak',share_contact:'Bagikan kontak',profile:'Profil',profile_photo:'Foto profil',
+  status_updates:'Status / Updates',status_viewers:'Daftar penonton status',location_share:'Bagikan lokasi',
+  live_location:'Lokasi live',voice_call:'Voice call',video_call:'Video call',group_calls:'Panggilan grup',
+  call_history:'Riwayat panggilan',push_notifications:'Notifikasi push',lms_read_progress:'LMS · progres belajar',
+  ucok_ai_text_image_audio_video:'Ucok AI teks · foto · audio · video',google_drive_storage:'Google Drive storage',
+  private_text_e2ee:'E2EE teks chat pribadi',settings:'Pengaturan',password_change:'Ganti password',
+  lms_publish:'Publikasi LMS',user_directory:'Direktori akun',user_suspend_activate:'Suspend / aktifkan User',
+  own_audit:'Audit tindakan sendiri',global_audit:'Audit global',audit_export:'Ekspor audit CSV',
   create_user:'Buat akun User',change_roles:'Ubah role Admin/User',reset_password:'Reset password akun',
   revoke_sessions:'Cabut semua sesi akun',edit_accounts:'Edit nama dan username akun',
   system_configuration:'Konfigurasi runtime',storage_control:'Kontrol Google Drive / storage',
@@ -54,6 +63,12 @@ async function mountRoleConsole(){
   if(audit&&!audit.querySelector('.role-audit-export')){const exportButton=roleConsoleButton('Unduh audit CSV',async()=>{try{const response=await fetch('/api/admin/audit/export',{credentials:'same-origin',headers:{'X-NetPro':'1'},cache:'no-store'});if(!response.ok)throw Error('Ekspor audit gagal');const blob=await response.blob(),url=URL.createObjectURL(blob),link=el('a');link.href=url;link.download='netpro-audit.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(error){report(error)}});exportButton.classList.add('role-audit-export');audit.append(exportButton)}
   const userList=$('admin-user-list');if(userList&&!userList.dataset.roleConsoleBound){userList.dataset.roleConsoleBound='1';const addUsernameControls=async()=>{for(const row of userList.querySelectorAll('.dash-user')){if(row.querySelector('.edit-username-action'))continue;const match=row.textContent.match(/@([a-z0-9_]{3,24})/);if(!match)continue;try{const result=await api('admin/users?q='+encodeURIComponent(match[1]));const target=result.users.find(item=>item.username===match[1]);if(!target)continue;const action=roleConsoleButton('Edit username',async()=>{const username=prompt('Username baru',target.username);if(!username||username===target.username)return;try{await post('admin/users/'+target.id,{action:'edit_username',username});notice('Username diperbarui');await openDashboard()}catch(error){report(error)}});action.classList.add('edit-username-action');row.querySelector('.actions')?.append(action)}catch{}}
     };await addUsernameControls()}
+  const nav=dest.querySelector('.dash-nav');
+  if(nav)for(const section of dest.querySelectorAll('.role-console-block')){
+    const heading=section.querySelector('h2'),label=heading?.textContent;
+    if(!heading||!label||Array.from(nav.querySelectorAll('button')).some(x=>x.textContent===label))continue;
+    const link=btn(label,()=>section.scrollIntoView({block:'start'}));link.dataset.roleConsoleNav=label;nav.append(link);
+  }
 }
 
 if(typeof window.openDashboard==='function'&&!window.__netproRoleConsole){

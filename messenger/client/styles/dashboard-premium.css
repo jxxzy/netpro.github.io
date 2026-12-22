@@ -123,6 +123,11 @@
 #dashboard-content .dash-search button{min-width:104px;background:var(--dash-blue);border-color:var(--dash-blue);color:#fff}
 #dashboard-content .dash-block>.actions{gap:8px;margin-top:14px}
 #dashboard-content .dash-block>.actions button{min-height:40px;font-size:12px}
+#dashboard-content .role-capability-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#dashboard-content .role-capability{display:inline-flex;align-items:center;min-height:34px;padding:7px 10px;border:1px solid #c8e0f1;border-radius:999px;background:#f3f9fd;color:var(--np-navy);font-size:11px;font-weight:700;line-height:1.25}
+#dashboard-content .role-capability:before{content:"✓";margin-right:6px;color:var(--dash-teal);font-weight:900}
+#dashboard-content .role-console-block{scroll-margin-top:16px}
+#dashboard-content .role-session-list{margin-top:10px}
 #dashboard-content .dash-user{
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(250px,auto);
@@ -174,6 +179,7 @@
 :root[data-theme="dark"] #dashboard-content .dash-card strong{color:#edf6ff}
 :root[data-theme="dark"] #dashboard-content .dash-search,
 :root[data-theme="dark"] #dashboard-content .network-details{background:#10263a;border-color:#2d4b63;color:#c6d9e8}
+:root[data-theme="dark"] #dashboard-content .role-capability{background:#173348;border-color:#2d4b63;color:#edf6ff}
 @media(max-width:730px){
   #dashboard-panel{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
   #dashboard-panel .dash-head{align-items:stretch;margin-bottom:16px}

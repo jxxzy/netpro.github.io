@@ -71,6 +71,8 @@ try{
   await userPage.getByRole('heading',{name:'Hak akses role',exact:true}).waitFor();
   const userCapabilities=await userPage.evaluate(async()=>await (await fetch('/api/role-capabilities')).json());
   assert.ok(userCapabilities.capabilities.includes('private_chat'));
+  assert.ok(userCapabilities.capabilities.includes('live_location'));
+  assert.ok(userCapabilities.capabilities.includes('ucok_ai_text_image_audio_video'));
   assert.ok(!userCapabilities.capabilities.includes('user_directory'));
   assert.equal(await userPage.getByRole('heading',{name:'Aktivitas saya',exact:true}).count(),1);
   assert.equal(await userPage.getByRole('heading',{name:'Pengelolaan akun',exact:true}).count(),0);
@@ -92,6 +94,7 @@ try{
   await ownerPage.getByRole('heading',{name:'Hak akses role',exact:true}).waitFor();
   await ownerPage.getByRole('heading',{name:'Konfigurasi sistem',exact:true}).waitFor();
   await ownerPage.getByRole('heading',{name:'Monitoring sesi aktif',exact:true}).waitFor();
+  await ownerPage.getByRole('button',{name:'Konfigurasi sistem',exact:true}).waitFor();
   await ownerPage.getByRole('button',{name:'Tambah akun',exact:true}).waitFor();
   await ownerPage.getByRole('button',{name:'Backup database terenkripsi',exact:true}).waitFor();
   await ownerPage.getByRole('button',{name:'Verifikasi Google Drive',exact:true}).waitFor();
@@ -116,6 +119,9 @@ try{
   await adminPage.locator('#workspace').waitFor({state:'visible',timeout:10000});
   await dashboard(adminPage,'admin');
   await adminPage.getByRole('heading',{name:'Hak akses role',exact:true}).waitFor();
+  const adminCapabilities=await adminPage.evaluate(async()=>await (await fetch('/api/role-capabilities')).json());
+  assert.ok(adminCapabilities.capabilities.includes('user_suspend_activate'));
+  assert.ok(!adminCapabilities.capabilities.includes('system_configuration'));
   await adminPage.getByRole('heading',{name:'Pengelolaan akun',exact:true}).waitFor();
   assert.equal(await adminPage.getByRole('heading',{name:'Kesehatan sistem',exact:true}).count(),0);
   assert.equal(await adminPage.getByRole('heading',{name:'Investigasi percakapan',exact:true}).count(),0);

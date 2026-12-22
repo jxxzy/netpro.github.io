@@ -840,27 +840,28 @@ def dashboard():
             "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
     return jsonify(result)
 
+COMMON_ROLE_CAPABILITIES=(
+    "dashboard_personal","register_login_logout","private_chat","group_chat",
+    "text_messages","message_search_pagination","reply_reaction_emoji",
+    "delete_own_messages","delete_everyone_own_messages","view_once",
+    "delivered_read_receipts","typing_indicator","photo_audio_video_documents",
+    "browser_recording","contacts","share_contact","profile","profile_photo",
+    "status_updates","status_viewers","location_share","live_location",
+    "voice_call","video_call","group_calls","call_history","push_notifications",
+    "lms_read_progress","ucok_ai_text_image_audio_video","google_drive_storage",
+    "private_text_e2ee","settings","password_change"
+)
 ROLE_CAPABILITIES={
-    "user":(
-        "dashboard_personal","private_chat","group_chat","contacts","profile",
-        "status_updates","attachments","voice_video_calls","notifications",
-        "lms_read","ucok_ai","password"
+    "user":COMMON_ROLE_CAPABILITIES,
+    "admin":COMMON_ROLE_CAPABILITIES+(
+        "lms_publish","user_directory","user_suspend_activate","own_audit"
     ),
-    "admin":(
-        "dashboard_personal","private_chat","group_chat","contacts","profile",
-        "status_updates","attachments","voice_video_calls","notifications",
-        "lms_read","lms_publish","ucok_ai","password","user_directory",
-        "user_suspend_activate","own_audit"
-    ),
-    "superadmin":(
-        "dashboard_personal","private_chat","group_chat","contacts","profile",
-        "status_updates","attachments","voice_video_calls","notifications",
-        "lms_read","lms_publish","ucok_ai","password","user_directory",
-        "user_suspend_activate","own_audit","global_audit","create_user",
-        "change_roles","reset_password","revoke_sessions","edit_accounts",
-        "system_configuration","storage_control","encrypted_backup",
-        "call_monitoring","group_management","conversation_investigation",
-        "session_monitoring"
+    "superadmin":COMMON_ROLE_CAPABILITIES+(
+        "lms_publish","user_directory","user_suspend_activate","own_audit",
+        "global_audit","audit_export","create_user","change_roles",
+        "reset_password","revoke_sessions","edit_accounts","system_configuration",
+        "storage_control","encrypted_backup","call_monitoring","group_management",
+        "conversation_investigation","session_monitoring"
     )
 }
 
