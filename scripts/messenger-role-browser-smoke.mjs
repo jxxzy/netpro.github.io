@@ -68,11 +68,16 @@ try{
   await register(ownerPage,'roleownerqa','Role Owner');
 
   await dashboard(userPage,'user');
+  await userPage.getByRole('heading',{name:'Hak akses role',exact:true}).waitFor();
+  const userCapabilities=await userPage.evaluate(async()=>await (await fetch('/api/role-capabilities')).json());
+  assert.ok(userCapabilities.capabilities.includes('private_chat'));
+  assert.ok(!userCapabilities.capabilities.includes('user_directory'));
   assert.equal(await userPage.getByRole('heading',{name:'Aktivitas saya',exact:true}).count(),1);
   assert.equal(await userPage.getByRole('heading',{name:'Pengelolaan akun',exact:true}).count(),0);
   assert.equal(await userPage.getByRole('heading',{name:'Kesehatan sistem',exact:true}).count(),0);
   assert.equal(await apiStatus(userPage,'/api/admin/users'),403);
   assert.equal(await apiStatus(userPage,'/api/admin/network'),403);
+  assert.equal(await apiStatus(userPage,'/api/admin/config'),403);
 
   await dashboard(ownerPage,'user');
   await ownerPage.getByRole('button',{name:'Aktivasi Superadmin',exact:true}).click();
@@ -84,12 +89,18 @@ try{
   await ownerPage.getByRole('heading',{name:'Kesehatan sistem',exact:true}).waitFor();
   await ownerPage.getByRole('heading',{name:'Investigasi percakapan',exact:true}).waitFor();
   await ownerPage.getByRole('heading',{name:'Pengelolaan grup',exact:true}).waitFor();
+  await ownerPage.getByRole('heading',{name:'Hak akses role',exact:true}).waitFor();
+  await ownerPage.getByRole('heading',{name:'Konfigurasi sistem',exact:true}).waitFor();
+  await ownerPage.getByRole('heading',{name:'Monitoring sesi aktif',exact:true}).waitFor();
   await ownerPage.getByRole('button',{name:'Tambah akun',exact:true}).waitFor();
   await ownerPage.getByRole('button',{name:'Backup database terenkripsi',exact:true}).waitFor();
   await ownerPage.getByRole('button',{name:'Verifikasi Google Drive',exact:true}).waitFor();
   await ownerPage.getByRole('button',{name:'Test TURN Server',exact:true}).waitFor();
   assert.equal(await apiStatus(ownerPage,'/api/admin/network'),200);
   assert.equal(await apiStatus(ownerPage,'/api/admin/audit'),200);
+  assert.equal(await apiStatus(ownerPage,'/api/admin/config'),200);
+  assert.equal(await apiStatus(ownerPage,'/api/admin/sessions'),200);
+  assert.equal(await apiStatus(ownerPage,'/api/admin/audit/export'),200);
 
   const adminRow=ownerPage.locator('.dash-user').filter({hasText:'@roleadminqa'});
   await adminRow.getByRole('button',{name:'Jadikan Admin',exact:true}).waitFor();
@@ -97,17 +108,24 @@ try{
   await adminRow.getByRole('button',{name:'Jadikan Admin',exact:true}).click();
   await adminRow.getByRole('button',{name:'Cabut Admin',exact:true}).waitFor();
   assert.equal((await ownerPage.evaluate(async()=>await (await fetch('/api/admin/users?q=roleadminqa')).json())).users[0].role,'admin');
+  const adminId=(await ownerPage.evaluate(async()=>await (await fetch('/api/admin/users?q=roleadminqa')).json())).users[0].id;
+  assert.equal(await apiStatus(ownerPage,'/api/admin/users/'+adminId,'POST',{action:'edit_username',username:'roleadminqa2'}),200);
+  assert.equal((await ownerPage.evaluate(async()=>await (await fetch('/api/admin/users?q=roleadminqa2')).json())).users[0].username,'roleadminqa2');
 
   await adminPage.reload();
   await adminPage.locator('#workspace').waitFor({state:'visible',timeout:10000});
   await dashboard(adminPage,'admin');
+  await adminPage.getByRole('heading',{name:'Hak akses role',exact:true}).waitFor();
   await adminPage.getByRole('heading',{name:'Pengelolaan akun',exact:true}).waitFor();
   assert.equal(await adminPage.getByRole('heading',{name:'Kesehatan sistem',exact:true}).count(),0);
   assert.equal(await adminPage.getByRole('heading',{name:'Investigasi percakapan',exact:true}).count(),0);
   assert.equal(await adminPage.getByRole('button',{name:'Tambah akun',exact:true}).count(),0);
   assert.equal(await apiStatus(adminPage,'/api/admin/users'),200);
   assert.equal(await apiStatus(adminPage,'/api/admin/network'),403);
+  assert.equal(await apiStatus(adminPage,'/api/admin/config'),403);
+  assert.equal(await apiStatus(adminPage,'/api/admin/sessions'),403);
   assert.equal(await apiStatus(adminPage,'/api/admin/users/1','POST',{action:'grant_admin'}),403);
+  assert.equal(await apiStatus(adminPage,'/api/admin/users/1','POST',{action:'edit_username',username:'blocked_edit'}),403);
 
   const userRow=adminPage.locator('.dash-user').filter({hasText:'@roleuserqa'});
   await userRow.getByRole('button',{name:'Nonaktifkan akun',exact:true}).waitFor();

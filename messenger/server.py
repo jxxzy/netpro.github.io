@@ -840,6 +840,35 @@ def dashboard():
             "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
     return jsonify(result)
 
+ROLE_CAPABILITIES={
+    "user":(
+        "dashboard_personal","private_chat","group_chat","contacts","profile",
+        "status_updates","attachments","voice_video_calls","notifications",
+        "lms_read","ucok_ai","password"
+    ),
+    "admin":(
+        "dashboard_personal","private_chat","group_chat","contacts","profile",
+        "status_updates","attachments","voice_video_calls","notifications",
+        "lms_read","lms_publish","ucok_ai","password","user_directory",
+        "user_suspend_activate","own_audit"
+    ),
+    "superadmin":(
+        "dashboard_personal","private_chat","group_chat","contacts","profile",
+        "status_updates","attachments","voice_video_calls","notifications",
+        "lms_read","lms_publish","ucok_ai","password","user_directory",
+        "user_suspend_activate","own_audit","global_audit","create_user",
+        "change_roles","reset_password","revoke_sessions","edit_accounts",
+        "system_configuration","storage_control","encrypted_backup",
+        "call_monitoring","group_management","conversation_investigation",
+        "session_monitoring"
+    )
+}
+
+@app.get("/api/role-capabilities")
+@auth
+def role_capabilities():
+    return jsonify(role=g.role,capabilities=list(ROLE_CAPABILITIES[g.role]))
+
 @app.get("/api/admin/users")
 @auth
 def admin_users():
@@ -917,6 +946,16 @@ def admin_action(target):
                 c.rollback();return fail("Nama wajib diisi",400)
             c.execute("UPDATE users SET name=? WHERE id=?",(name,target))
             detail="Nama akun diperbarui"
+        elif action=="edit_username":
+            if actor["role"]!="superadmin":
+                c.rollback();return fail("Hanya superadmin dapat mengedit akun",403)
+            username=txt(x.get("username",""),24).strip().lower()
+            if not re.fullmatch(r"[a-z0-9_]{3,24}",username):
+                c.rollback();return fail("Username 3–24 karakter: huruf kecil, angka, garis bawah",400)
+            if c.execute("SELECT 1 FROM users WHERE username=? AND id!=?",(username,target)).fetchone():
+                c.rollback();return fail("Username sudah digunakan",409)
+            c.execute("UPDATE users SET username=? WHERE id=?",(username,target))
+            detail="Username akun diperbarui"
         elif action in ("suspend","activate"):
             flag=int(action=="suspend")
             if subject["suspended"]==flag:
@@ -1031,6 +1070,49 @@ def admin_audit():
         rows=db().execute(sql+" WHERE a.actor=? ORDER BY a.id DESC LIMIT 50",(g.uid,)).fetchall()
     else: rows=db().execute(sql+" ORDER BY a.id DESC LIMIT 50").fetchall()
     return jsonify(events=[dict(x) for x in rows])
+
+@app.get("/api/admin/audit/export")
+@auth
+def admin_audit_export():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    if not rate("admin-audit-export:"+str(g.uid),6,60): return fail("Batas ekspor audit",429)
+    rows=db().execute("""SELECT a.id,u.username actor,v.username target,a.action,a.detail,a.created
+        FROM moderation_audit a JOIN users u ON a.actor=u.id JOIN users v ON a.target=v.id
+        ORDER BY a.id DESC LIMIT 5000""").fetchall()
+    output=io.StringIO()
+    output.write("id,actor,target,action,detail,created\n")
+    import csv
+    writer=csv.writer(output)
+    for row in rows:writer.writerow([row["id"],row["actor"],row["target"],row["action"],row["detail"],row["created"]])
+    response=make_response(output.getvalue())
+    response.mimetype="text/csv"
+    response.headers["Content-Disposition"]='attachment; filename="netpro-audit.csv"'
+    return response
+
+@app.get("/api/admin/config")
+@auth
+def admin_config():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    drive=DRIVE.status();ai=ai_status()
+    return jsonify(
+        release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
+        runtime={"cookie_secure":SECURE,"session_days":7,"max_upload_bytes":MAX,
+            "storage_quota_bytes":QUOTA,"max_group_members":50,"max_group_call_participants":4},
+        policies={"direct_text_e2ee":True,"admin_private_content_access":False,
+            "superadmin_investigation_read_only":True,"production_restore_in_place":False},
+        services={"tcp":bool(TCP.stats()["online"]),"ftp":bool(FTP.ready),
+            "drive_mode":drive["mode"],"drive_probe":drive["probe"]["state"],
+            "turn":turn_configured(),"ai_configured":ai["configured"],
+            "ai_ready":ai["ready"],"push":True})
+
+@app.get("/api/admin/sessions")
+@auth
+def admin_sessions():
+    if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
+    rows=db().execute("""SELECT u.id,u.username,u.name,u.role,u.suspended,COUNT(s.token) sessions,
+        MAX(s.expires) expires FROM users u LEFT JOIN sessions s ON s.user_id=u.id AND s.expires>?
+        GROUP BY u.id ORDER BY u.id LIMIT 500""",(now(),)).fetchall()
+    return jsonify(sessions=[dict(x) for x in rows])
 
 
 
