@@ -59,3 +59,45 @@ async function e2eeDecryptText(peerId,value){
 }
 function e2eeMessageLabel(value){return e2eeIsEncrypted(value)?'Pesan terenkripsi':value}
 async function e2eeWarmup(){if(me)try{await e2eeEnsureIdentity()}catch{}}
+const GROUP_E2EE_PREFIX='NP-GE2EE1:';
+const groupE2eeKeys=new Map();
+function e2eeGroupStorage(gid){return 'netpro:e2ee:group:'+gid+':v1'}
+async function e2eeGroupWrapKey(gid,recipient,raw){
+ const shared=await e2eeShared(recipient),iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},shared,raw));
+ const packed=new Uint8Array(iv.length+encrypted.length);packed.set(iv);packed.set(encrypted,iv.length);
+ return e2eeB64(packed)
+}
+async function e2eeGroupUnwrapKey(sender,packed){
+ const shared=await e2eeShared(sender),bytes=e2eeBytes(packed);if(bytes.length<29)throw Error('Envelope kunci grup tidak valid');
+ return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},shared,bytes.slice(12)))
+}
+async function e2eeGroupEnsure(gid){
+ const id=String(gid);let saved=null;try{saved=e2eeBytes(localStorage.getItem(e2eeGroupStorage(id))||'')}catch{}
+ if(saved?.length===32)groupE2eeKeys.set(id,saved);
+ const info=await api('groups/'+encodeURIComponent(id));
+ if(info.role!=='owner'){
+  try{const envelope=await api('groups/'+id+'/e2ee/key');const raw=await e2eeGroupUnwrapKey(envelope.sender,envelope.package);if(raw.length!==32)throw Error('Kunci grup tidak valid');try{localStorage.setItem(e2eeGroupStorage(id),e2eeB64(raw))}catch{};groupE2eeKeys.set(id,raw);return raw}catch(error){if(groupE2eeKeys.has(id))return groupE2eeKeys.get(id);throw error}
+ }
+ const memberDigest=e2eeB64(new TextEncoder().encode((info.members||[]).map(x=>x.id).sort((a,b)=>a-b).join(',')));
+ const oldDigest=localStorage.getItem(e2eeGroupStorage(id)+':members');
+ if(groupE2eeKeys.has(id)&&oldDigest===memberDigest){
+  const raw=groupE2eeKeys.get(id);
+  for(const member of (info.members||[]))if(member.id!==me.id){try{await post('groups/'+id+'/e2ee/key',{recipient:member.id,package:await e2eeGroupWrapKey(id,member.id,raw)})}catch(error){console.warn('NetPro group key delivery failed',member.id,error)}}
+  return raw;
+ }
+ if(info.role==='owner'){
+  const raw=crypto.getRandomValues(new Uint8Array(32));
+  try{localStorage.setItem(e2eeGroupStorage(id),e2eeB64(raw))}catch{}
+  try{localStorage.setItem(e2eeGroupStorage(id)+':members',memberDigest)}catch{}
+  for(const member of (info.members||[]))if(member.id!==me.id){
+   try{await post('groups/'+id+'/e2ee/key',{recipient:member.id,package:await e2eeGroupWrapKey(id,member.id,raw)})}catch(error){console.warn('NetPro group key delivery failed',member.id,error)}
+  }
+  groupE2eeKeys.set(id,raw);return raw
+ }
+ const envelope=await api('groups/'+id+'/e2ee/key');const raw=await e2eeGroupUnwrapKey(envelope.sender,envelope.package);
+ if(raw.length!==32)throw Error('Kunci grup tidak valid');try{localStorage.setItem(e2eeGroupStorage(id),e2eeB64(raw))}catch{};groupE2eeKeys.set(id,raw);return raw
+}
+async function e2eeEncryptGroup(gid,text){const key=await e2eeGroupEnsure(gid),cryptoKey=await crypto.subtle.importKey('raw',key,{name:'AES-GCM'},false,['encrypt','decrypt']),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},cryptoKey,new TextEncoder().encode(text)));const packed=new Uint8Array(iv.length+cipher.length);packed.set(iv);packed.set(cipher,iv.length);return GROUP_E2EE_PREFIX+e2eeB64(packed)}
+async function e2eeDecryptGroup(gid,value){if(typeof value!=='string'||!value.startsWith(GROUP_E2EE_PREFIX))return value;const key=await e2eeGroupEnsure(gid),cryptoKey=await crypto.subtle.importKey('raw',key,{name:'AES-GCM'},false,['encrypt','decrypt']),packed=e2eeBytes(value.slice(GROUP_E2EE_PREFIX.length));if(packed.length<29)throw Error('Pesan grup terenkripsi tidak valid');return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12)},cryptoKey,packed.slice(12)))}
+function e2eeIsGroupEncrypted(value){return typeof value==='string'&&value.startsWith(GROUP_E2EE_PREFIX)}
