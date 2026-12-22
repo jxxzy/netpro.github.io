@@ -112,7 +112,7 @@ function normalizeAiMath(value){
  return String(value??'')
   .replace(/\\text\{([^{}]*)\}/g,'$1')
   .replace(/\\left|\\right/g,'')
-  .replace(/(?:longrightarrow|rightarrow|to)/g,'→')
+  .replace(/\\(?:longrightarrow|rightarrow|to)/g,'→')
   .replace(/\\(?:cdot|times)/g,'·')
   .replace(/\\(?:,|;|!)/g,' ')
   .replace(/\\\\/g,' ')
