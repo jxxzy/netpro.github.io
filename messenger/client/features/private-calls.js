@@ -130,8 +130,9 @@ async function recoverPrivateICE(){
   const cfg=await api('ice');
   if(pc!==active||call?.id!==cid||active.signalingState!=='stable')return;
   iceProvider=cfg.provider||'stun';
-  const policy=cfg.turn&&iceRecoveryAttempts<4?'relay':'all';
-  active.setConfiguration({...active.getConfiguration(),iceServers:recoveryIceServers(cfg.iceServers,iceRecoveryAttempts),iceTransportPolicy:policy});
+  const policy=cfg.turn&&iceRecoveryAttempts<2?'relay':'all';
+  const recoveryServers=policy==='relay'?recoveryIceServers(cfg.iceServers,iceRecoveryAttempts):cfg.iceServers;
+  active.setConfiguration({...active.getConfiguration(),iceServers:recoveryServers,iceTransportPolicy:policy});
   const offer=await active.createOffer({iceRestart:true});
   if(pc!==active||call?.id!==cid)return;
   await active.setLocalDescription(offer);

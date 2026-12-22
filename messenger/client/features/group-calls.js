@@ -13,7 +13,9 @@ async function recoverMesh(){
   const e=meshPeers.get(p.id),t=Date.now();if(!e||me.id>=p.id||e.retry>=5||t-e.retryAt<15000||t-e.started<12000||e.pc.signalingState!=='stable'||!['new','connecting','failed','disconnected'].includes(e.pc.connectionState))continue;
   e.retry++;e.retryAt=t;
   try{const cfg=await api('ice');if(meshCall?.id!==c.id||meshPeers.get(p.id)!==e)continue;
-   e.pc.setConfiguration({...e.pc.getConfiguration(),iceServers:recoveryIceServers(cfg.iceServers,e.retry),iceTransportPolicy:cfg.turn?'relay':'all'});
+   const policy=cfg.turn&&e.retry<2?'relay':'all';
+   const recoveryServers=policy==='relay'?recoveryIceServers(cfg.iceServers,e.retry):cfg.iceServers;
+   e.pc.setConfiguration({...e.pc.getConfiguration(),iceServers:recoveryServers,iceTransportPolicy:policy});
    await e.pc.setLocalDescription(await e.pc.createOffer({iceRestart:true}));await meshSignal(p,'offer',e.pc.localDescription.toJSON());
   }catch(err){if(e.pc.signalingState==='have-local-offer')try{await e.pc.setLocalDescription({type:'rollback'})}catch{};console.warn('Group ICE recovery failed',err.name)}
  }
