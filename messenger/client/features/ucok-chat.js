@@ -122,9 +122,10 @@ function normalizeAiMath(value){
   .replace(/\s+/g,' ')
   .trim();
 }
+function normalizeAiInline(value){return String(value??'').replace(/\\text\{([^{}]*)\}/g,'$1').replace(/\\left|\\right/g,'').replace(/\\[a-zA-Z]+/g,'').replace(/[{}]/g,'')}
 function appendAiMath(parent,value){const box=el('div',undefined,'ai-math');appendAiInline(box,normalizeAiMath(value));parent.append(box)}
 function appendAiInline(parent,text){
- const value=normalizeAiMath(text);
+ const value=normalizeAiInline(text);
  const token=/(\x60[^\x60]*\x60|\*\*[^*]+\*\*|\*[^*]+\*)/g;
  let last=0,match;
  while((match=token.exec(value))){
