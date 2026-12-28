@@ -87,7 +87,7 @@ class Push:
                     if not endpoint_ok(row["endpoint"]):continue
                     try:
                         with NoRedirect() as session:
-                            webpush(subscription_info=json.loads(row["subscription"]),data=json.dumps({"type":kind}),vapid_private_key=str(self.path),vapid_claims={"sub":"https://netpro-messenger-production.up.railway.app/"},ttl=60 if kind=="call" else 3600,timeout=5,requests_session=session)
+                            webpush(subscription_info=json.loads(row["subscription"]),data=json.dumps({"type":kind}),vapid_private_key=str(self.path),vapid_claims={"sub":"https://netpro-messenger-1798436164.indonesiacentral.cloudapp.azure.com/"},ttl=60 if kind=="call" else 3600,timeout=5,requests_session=session)
                     except WebPushException as e:
                         if e.response is not None and e.response.status_code in (404,410):
                             with self.conn() as c:c.execute("DELETE FROM push_subscriptions WHERE endpoint=?",(row["endpoint"],))
