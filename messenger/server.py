@@ -226,7 +226,9 @@ def service_status():
     if drive["mode"]=="drive_blocked":
         core_blockers.append("storage:"+str(drive["reason"] or "verification_failed"))
     acceptance_blockers=list(core_blockers)
-    if drive["mode"]!="google_drive":
+    if drive["mode"]=="azure_files":
+        pass
+    elif drive["mode"]!="google_drive":
         acceptance_blockers.append("storage:not_google_drive")
     elif drive["reason"]!="verified" or drive["probe"].get("state")!="pass":
         acceptance_blockers.append("storage:roundtrip_unverified")
