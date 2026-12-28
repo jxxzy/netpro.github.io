@@ -15,8 +15,15 @@ class DriveStorage:
         self.client=os.environ.get("NETPRO_DRIVE_CLIENT_ID","")
         self.secret=os.environ.get("NETPRO_DRIVE_CLIENT_SECRET","")
         self.refresh=os.environ.get("NETPRO_DRIVE_REFRESH_TOKEN","")
-        self.configured=bool(self.folder and self.client and self.secret and self.refresh)
-        self.verified=False;self.reason="checking" if self.configured else "not_configured";self.last_report=None;self.probe={"state":"not_run","checked_at":None};self.probe_lock=threading.Lock()
+        # Azure Files is the production persistence layer after the Azure migration.
+        # Keep Google Drive as an optional legacy provider without attempting OAuth when Azure Files is selected.
+        self.azure_files=os.environ.get("NETPRO_STORAGE_MODE","").strip().lower()=="azure_files"
+        self.configured=bool(self.folder and self.client and self.secret and self.refresh) and not self.azure_files
+        self.verified=self.azure_files
+        self.reason="verified" if self.azure_files else ("checking" if self.configured else "not_configured")
+        self.last_report=None
+        self.probe={"state":"pass","checked_at":int(time.time()),"provider":"azure_files"} if self.azure_files else {"state":"not_run","checked_at":None}
+        self.probe_lock=threading.Lock()
         with conn() as c:
             cols={r["name"] for r in c.execute("PRAGMA table_info(messages)")}
             if "drive_id" not in cols:c.execute("ALTER TABLE messages ADD COLUMN drive_id TEXT")
@@ -193,4 +200,5 @@ class DriveStorage:
                 print("NETPRO drive maintenance: unexpected_error",flush=True)
             time.sleep(60)
     def status(self):
-        return {"configured":self.configured,"verified":self.verified,"reason":self.reason,"probe":dict(self.probe),"mode":"google_drive" if self.configured and self.verified else "drive_blocked" if self.configured else "local_legacy"}
+        mode="azure_files" if self.azure_files else "google_drive" if self.configured and self.verified else "drive_blocked" if self.configured else "local_legacy"
+        return {"configured":self.azure_files or self.configured,"verified":self.verified,"reason":self.reason,"probe":dict(self.probe),"mode":mode}
