@@ -79,6 +79,22 @@ class NvidiaProbeRetryTest(unittest.TestCase):
         self.assertEqual(complete.call_count,2)
 
 class MessengerTest(unittest.TestCase):
+    def test_login_second_factor_challenge(self):
+        from messenger.server import conn
+        from unittest.mock import patch
+        with conn() as c:
+            c.execute("INSERT OR REPLACE INTO user_2fa VALUES(?,?,1,0,0)",(self.aid,"test-secret"))
+        client=app.test_client()
+        result=client.post("/api/login",json={"username":"alya","password":"test-password-123"},headers=H)
+        self.assertEqual(result.status_code,202)
+        self.assertTrue(result.json["two_factor_required"])
+        self.assertEqual(client.get("/api/me").status_code,401)
+        with patch("messenger.server.verify_totp_for_user",return_value=False):
+            self.assertEqual(client.post("/api/login/2fa",json={"code":"123456"},headers=H).status_code,401)
+        with patch("messenger.server.verify_totp_for_user",return_value=True):
+            self.assertEqual(client.post("/api/login/2fa",json={"code":"123456"},headers=H).status_code,200)
+        self.assertEqual(client.get("/api/me").json["user"]["id"],self.aid)
+
     def setUp(self):
         self.a=app.test_client()
         self.b=app.test_client()

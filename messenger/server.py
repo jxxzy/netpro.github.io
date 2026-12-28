@@ -43,7 +43,7 @@ app.config["MAX_CONTENT_LENGTH"]=16*1024*1024
 app.config["JSON_SORT_KEYS"]=False
 SECURE=os.environ.get("COOKIE_SECURE","1")!="0"
 SCHEMA="""
-PRAGMA journal_mode=WAL;
+PRAGMA journal_mode=DELETE;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL, name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', status_at INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS contacts(owner INTEGER REFERENCES users(id),peer INTEGER REFERENCES users(id),PRIMARY KEY(owner,peer));
@@ -255,7 +255,7 @@ def service_status():
         turn_status=turn_status,
         nvidia_ai_configured=ai_config,
         nvidia_ai_probe=ai_probe,
-        release=os.environ.get("NETPRO_RELEASE_SHA") or os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
+        release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
     )
 @app.get("/health")
 def health():
@@ -295,6 +295,7 @@ def login():
 
 @app.post("/api/login/2fa")
 def login_2fa():
+    if not rate("login-2fa:"+str(request.remote_addr),30,300):return fail("Terlalu banyak percobaan verifikasi. Coba lagi nanti.",429)
     challenge=request.cookies.get("np_2fa_challenge","");code=txt(body().get("code",""),12)
     row=db().execute("SELECT c.user_id,u.username FROM login_challenges c JOIN users u ON u.id=c.user_id WHERE c.token=? AND c.expires>?",(challenge,now())).fetchone()
     if not row or not re.fullmatch(r"\d{6}",code):return fail("Kode 2FA tidak valid",401)
@@ -881,7 +882,7 @@ def dashboard():
             "storage_bytes":count("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages)+(SELECT COALESCE(SUM(size),0) FROM profile_media)+(SELECT COALESCE(SUM(file_size),0) FROM group_messages WHERE deleted=0)"),
             "quota_bytes":QUOTA,"ftp":FTP.ready,"tcp":TCP.stats()["online"],"drive":DRIVE.status(),
             "turn_configured":turn_configured(),
-            "release":os.environ.get("NETPRO_RELEASE_SHA") or os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
+            "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
     return jsonify(result)
 
 COMMON_ROLE_CAPABILITIES=(
@@ -1142,7 +1143,7 @@ def admin_config():
     if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
     drive=DRIVE.status();ai=ai_status()
     return jsonify(
-        release=os.environ.get("NETPRO_RELEASE_SHA") or os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
+        release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
         runtime={"cookie_secure":SECURE,"session_days":system_setting_int("session_days",7,1,30),"max_upload_bytes":MAX,
             "storage_quota_bytes":QUOTA,"max_group_members":50,"max_group_call_participants":4},
         settings={"registration_enabled":system_setting("registration_enabled","1")=="1",
