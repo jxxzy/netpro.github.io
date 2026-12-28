@@ -1398,6 +1398,9 @@ install_backup(app,auth,fail,body,rate,db,DB,now)
 install_group_calls(app,conn,db,auth,body,fail,integer,rate,now,PUSH.notify)
 install_advanced(app,db,auth,fail,body,txt,integer,rate,now,user,public,active_peer,PUSH,TCP)
 
+from .migration_receive import install as install_migration_receive
+install_migration_receive(app,DATA)
+
 if __name__=="__main__":
     result=provision_accounts()
     print("Deployment account provisioning:",result,flush=True)
