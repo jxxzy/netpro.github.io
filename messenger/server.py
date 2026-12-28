@@ -255,7 +255,7 @@ def service_status():
         turn_status=turn_status,
         nvidia_ai_configured=ai_config,
         nvidia_ai_probe=ai_probe,
-        release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
+        release=os.environ.get("NETPRO_RELEASE_SHA") or os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
     )
 @app.get("/health")
 def health():
@@ -881,7 +881,7 @@ def dashboard():
             "storage_bytes":count("SELECT (SELECT COALESCE(SUM(file_size),0) FROM messages)+(SELECT COALESCE(SUM(size),0) FROM profile_media)+(SELECT COALESCE(SUM(file_size),0) FROM group_messages WHERE deleted=0)"),
             "quota_bytes":QUOTA,"ftp":FTP.ready,"tcp":TCP.stats()["online"],"drive":DRIVE.status(),
             "turn_configured":turn_configured(),
-            "release":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
+            "release":os.environ.get("NETPRO_RELEASE_SHA") or os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")}
     return jsonify(result)
 
 COMMON_ROLE_CAPABILITIES=(
@@ -1142,7 +1142,7 @@ def admin_config():
     if g.role!="superadmin": return fail("Akses superadmin diperlukan",403)
     drive=DRIVE.status();ai=ai_status()
     return jsonify(
-        release=os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
+        release=os.environ.get("NETPRO_RELEASE_SHA") or os.environ.get("RAILWAY_GIT_COMMIT_SHA","local"),
         runtime={"cookie_secure":SECURE,"session_days":system_setting_int("session_days",7,1,30),"max_upload_bytes":MAX,
             "storage_quota_bytes":QUOTA,"max_group_members":50,"max_group_call_participants":4},
         settings={"registration_enabled":system_setting("registration_enabled","1")=="1",
