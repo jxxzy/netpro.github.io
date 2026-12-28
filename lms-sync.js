@@ -2,7 +2,7 @@
 (()=>{'use strict';
 const cloud=location.pathname.startsWith('/lms/')&&location.host!=='jxxzy.github.io';
 const keyOk=k=>/^(?:netpro\.(?:done|theme|editor|runs|bookmarks|files|flow|scores|notes|target|readingScale|journal\.(?:name|nim|class|module|goal|steps|code|result|analysis)|(?:step|essay)\.\d{1,2}\.\d{1,2}|(?:prep|introessay)\.[\w-]{1,40})|learning-academy\.workspace\.v2)$/.test(k);
-const origin='https://netpro-messenger-production.up.railway.app';
+const origin='https://netpro-messenger-1798436164.indonesiacentral.cloudapp.azure.com';
 let account=null,items={},dirty=new Map(),running=null,problem='',timer=null,blocked=false;
 async function api(path,body){const r=await fetch('/api/lms/'+path,{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json','X-NetPro':'1'},body:JSON.stringify(body)}:{})});const x=await r.json();if(!r.ok)throw Object.assign(Error(x.error||'HTTP '+r.status),{status:r.status});return x}
 function status(){const n=document.getElementById('lms-sync-status');if(n)n.textContent=cloud?(problem||(!account?'Login diperlukan':dirty.size?'Menyimpan '+dirty.size+' bagian…':'Tersinkron · @'+account.username)):'Mode lokal · data di browser'}
