@@ -78,14 +78,17 @@ class NvidiaProbeRetryTest(unittest.TestCase):
         self.assertIn(used,{"provider/first","provider/second"})
         self.assertEqual(complete.call_count,2)
 
-class MessengerTest(unittest.TestCase):
+class LoginSecondFactorTest(unittest.TestCase):
     def test_login_second_factor_challenge(self):
         from messenger.server import conn
         from unittest.mock import patch
+        registered=app.test_client().post("/api/register",json={"username":"totp_case","name":"TOTP test","password":"test-password-123"},headers=H)
+        self.assertEqual(registered.status_code,200)
+        uid=registered.json["user"]["id"]
         with conn() as c:
-            c.execute("INSERT OR REPLACE INTO user_2fa VALUES(?,?,1,0,0)",(self.aid,"test-secret"))
+            c.execute("INSERT OR REPLACE INTO user_2fa VALUES(?,?,1,0,0)",(uid,"test-secret"))
         client=app.test_client()
-        result=client.post("/api/login",json={"username":"alya","password":"test-password-123"},headers=H)
+        result=client.post("/api/login",json={"username":"totp_case","password":"test-password-123"},headers=H)
         self.assertEqual(result.status_code,202)
         self.assertTrue(result.json["two_factor_required"])
         self.assertEqual(client.get("/api/me").status_code,401)
@@ -93,8 +96,9 @@ class MessengerTest(unittest.TestCase):
             self.assertEqual(client.post("/api/login/2fa",json={"code":"123456"},headers=H).status_code,401)
         with patch("messenger.server.verify_totp_for_user",return_value=True):
             self.assertEqual(client.post("/api/login/2fa",json={"code":"123456"},headers=H).status_code,200)
-        self.assertEqual(client.get("/api/me").json["user"]["id"],self.aid)
+        self.assertEqual(client.get("/api/me").json["user"]["id"],uid)
 
+class MessengerTest(unittest.TestCase):
     def setUp(self):
         self.a=app.test_client()
         self.b=app.test_client()
